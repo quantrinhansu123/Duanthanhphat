@@ -2,12 +2,14 @@
 
 import { Fragment, useState } from "react";
 import type { FormulaLine, FormulaPiece, Step10Sheet, WorkedItem } from "../lib/tb15-step10";
+import { Tb15AxleDiagram, diagramWheels } from "./Tb15AxleDiagram";
+import { FormulaMath } from "./Tb15FormulaMath";
 
 function SourcedValue({ text, source }: { text: string; source: string }) {
   return (
     <span tabIndex={0} className="group/src relative z-0 inline-block cursor-help border-b border-dotted border-[#0047AB] font-semibold text-[#0047AB] hover:z-30 focus:z-30 focus:outline-none">
       {text}
-      <span role="tooltip" className="invisible absolute left-0 top-full z-30 mt-1 w-64 rounded-md bg-slate-900 px-2 py-1.5 text-left text-xs font-normal leading-5 text-white opacity-0 shadow-lg group-hover/src:visible group-hover/src:opacity-100 group-focus/src:visible group-focus/src:opacity-100">
+      <span role="tooltip" className="invisible absolute left-0 top-full z-30 mt-1 w-max max-w-xs rounded-md bg-slate-900 px-2 py-1.5 text-left text-xs font-normal leading-5 whitespace-normal text-white opacity-0 shadow-lg group-hover/src:visible group-hover/src:opacity-100 group-focus/src:visible group-focus/src:opacity-100">
         {source}
       </span>
     </span>
@@ -19,19 +21,44 @@ function Piece({ piece }: { piece: FormulaPiece }) {
   return piece.source ? <SourcedValue text={piece.text} source={piece.source} /> : <span>{piece.text}</span>;
 }
 
+const EXP_TOKEN = "exp(−z)";
+const EXP_MEANING = "exp(−z) = e^(−z). e là cơ số logarit tự nhiên. z = k · khoảng cách dọc ray (mm). z = 0 thì e^0 = 1.";
+
+function FormulaSymbols({ symbols }: { symbols: string }) {
+  const at = symbols.indexOf(EXP_TOKEN);
+  if (at < 0) return <>{symbols}</>;
+  return (
+    <>
+      {symbols.slice(0, at)}
+      <SourcedValue text={EXP_TOKEN} source={EXP_MEANING} />
+      {symbols.slice(at + EXP_TOKEN.length)}
+    </>
+  );
+}
+
 function FormulaSteps({ steps }: { steps: FormulaLine[] }) {
   return (
     <div className="space-y-4">
       {steps.map((step, index) => (
         <div key={index} className="border-t border-slate-200 pt-3 first:border-t-0 first:pt-0">
           {step.note ? <p>{step.note}</p> : null}
-          <p className="mt-1 break-words tabular-nums">
-            <span className="font-bold text-[#0047AB]">{step.symbols}</span>
-            <span> = </span>
-            {step.values.map((value, valueIndex) => <Piece key={valueIndex} piece={value} />)}
-            <span> = </span>
-            <span className="font-semibold text-slate-950">{step.result}</span>
-          </p>
+          {step.visual ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-3 text-base leading-tight tabular-nums">
+              <span className="font-bold text-[#0047AB]"><FormulaMath node={step.visual.symbol} /></span>
+              <span>=</span>
+              <FormulaMath node={step.visual.data} />
+              <span>=</span>
+              <span className="font-semibold text-slate-950">{step.result}</span>
+            </div>
+          ) : (
+            <p className="mt-1 break-words tabular-nums">
+              <span className="font-bold text-[#0047AB]"><FormulaSymbols symbols={step.symbols} /></span>
+              <span> = </span>
+              {step.values.map((value, valueIndex) => <Piece key={valueIndex} piece={value} />)}
+              <span> = </span>
+              <span className="font-semibold text-slate-950">{step.result}</span>
+            </p>
+          )}
         </div>
       ))}
     </div>
@@ -156,13 +183,14 @@ function ResultRow({ item }: { item: WorkedItem }) {
 export function Tb15Step10Report({ sheets }: { sheets: Step10Sheet[] }) {
   return (
     <div className="space-y-4" aria-live="polite">
-      <p className="text-sm text-slate-600">Tính lần lượt từ Bước 1 đến Bước 10. Bấm chữ i để xem bài giải. Mỗi phép là một dòng: công thức = dữ liệu = kết quả. Bấm một vị trí trong bảng nội lực để xem vòng tính của mặt cắt đó.</p>
+      <p className="text-sm text-slate-600">Tính lần lượt từ Bước 1 đến Bước 9. Bấm chữ i để xem bài giải. Mỗi phép là một dòng: công thức = dữ liệu = kết quả. Bấm một vị trí trong bảng nội lực để xem vòng tính của mặt cắt đó.</p>
       {sheets.map((sheet) => (
         <section key={sheet.id} className="rounded-lg border border-slate-200" aria-labelledby={`step10-${sheet.id}`}>
           <header className="bg-slate-50 px-3 py-3">
             <h3 id={`step10-${sheet.id}`} className="text-xl font-bold text-[#0047AB]">{sheet.title}</h3>
             <p className="mt-1 text-sm text-slate-600">{sheet.scope}</p>
           </header>
+          {sheet.diagram ? <Tb15AxleDiagram title={sheet.diagram.title} wheels={diagramWheels(sheet.diagram.wheels)} /> : null}
           <ul>{sheet.items.map((entry) => <ResultRow key={`${sheet.id}-${entry.id}`} item={{ ...entry, id: `${sheet.id}-${entry.id}` }} />)}</ul>
           {sheet.table && <ForceTable table={sheet.table} />}
         </section>

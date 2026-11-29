@@ -4,6 +4,18 @@ import type { GroundCheckResult, Step10Origin } from "./tb15-step10";
 /** Một ô trong bảng thông số đầu vào đã lưu cùng lần tính. */
 export type Tb15TrialParameter = { label: string; value: string };
 
+/** Phần đầu hồ sơ trên báo cáo in. */
+export type Tb15ReportProfile = {
+  project: string;
+  place: string;
+  item: string;
+  code: string;
+  standard: string;
+  author: string;
+  checker: string;
+  approver: string;
+};
+
 /** Giá trị từng ô trên form, để Xem lại điền lại chứ không chỉ hiện chữ. */
 export type Tb15TrialForm = {
   ballast: "co" | "khong";
@@ -47,6 +59,7 @@ export type Tb15Trial = {
   sourceLines: string[];
   parameters: Tb15TrialParameter[];
   form: Tb15TrialForm | null;
+  report: Tb15ReportProfile | null;
   input: GroundCheckInput;
   result: GroundCheckResult;
   origin: Step10Origin;

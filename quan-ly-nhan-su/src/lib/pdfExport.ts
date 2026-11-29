@@ -6,9 +6,10 @@ export const isTouchDevice = () => typeof window !== "undefined" && window.match
  * iOS Safari mở PDF ngay trong tab khi save()/<a download> → ưu tiên bảng chia sẻ ("Lưu vào Tệp"), không được thì <a download>.
  * `cloneStyle`: style inline gán cho bản sao khi chụp (vd. padding lề). Ô sửa trực tiếp được ẩn viền như khi in.
  */
-export async function exportPagesPdf(pages: HTMLElement[], filename: string, cloneStyle = "") {
+export async function exportPagesPdf(pages: HTMLElement[], filename: string, cloneStyle = "", hostId = "") {
   if (!pages.length) return;
   const host = document.createElement("div");
+  if (hostId) host.id = hostId;
   host.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff";
   host.innerHTML = "<style>.ed-field,.diary-sig-input{border-bottom:0!important;background:none!important}.ed-field.ed-write-ten,.ed-field.ed-write-cv{border-bottom:1px dotted #000!important;background:none!important}.ed-field.ed-write-ten::before,.ed-field.ed-write-cv::before{content:none!important}.diary-sig-input::placeholder{color:transparent}.sig-empty{display:none!important}</style>";
   const clones = pages.map((p) => {

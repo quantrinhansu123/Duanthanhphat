@@ -1,20 +1,25 @@
 "use client";
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { exportPagesPdf } from "@/lib/pdfExport";
 import { createPortal } from "react-dom";
 import PrintFrame from "@/components/PrintFrame";
 import { Printer, X } from "@/components/icons";
+import { Tb15AxleDiagram, diagramWheels } from "./Tb15AxleDiagram";
+import { FormulaMath } from "./Tb15FormulaMath";
+import type { FormulaNode } from "../lib/tb15-step10";
 
 export type Tb15PrintFormula = {
   note?: string;
   symbols: string;
   data: string;
   result: string;
+  visual?: { symbol: FormulaNode; data: FormulaNode };
 };
 
 export type Tb15PrintSection = {
   heading: string;
-  /** Kết quả của mục, bôi vàng trên đầu mục. */
+  /** Kết quả của mục, in đậm trên đầu mục. */
   result?: string;
   note?: string;
   pairs?: [string, string][];
@@ -27,6 +32,8 @@ export type Tb15PrintPage = {
   title: string;
   subtitle?: string;
   sections: Tb15PrintSection[];
+  /** Sơ đồ tải của bước nội lực. */
+  axles?: { title: string; wheels: { position: number; load: number }[] };
 };
 
 function stampNow() {
@@ -50,6 +57,21 @@ export function Tb15SheetPrint({
   onClose: () => void;
 }) {
   const stamp = stampNow();
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfNote, setPdfNote] = useState("");
+
+  async function downloadPdf() {
+    setPdfNote("");
+    setPdfBusy(true);
+    try {
+      const sheets = [...document.querySelectorAll<HTMLElement>("#tb15-sheet-print .print-sheet")];
+      await exportPagesPdf(sheets, "Sheet-kiem-toan-TB10015", "margin:0;box-shadow:none;width:210mm", "tb15-sheet-print");
+    } catch (error) {
+      setPdfNote(error instanceof Error ? error.message : "Không tải được PDF.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -74,12 +96,15 @@ export function Tb15SheetPrint({
           <div id="tb15-sheet-print-title" className="toolbar-title">
             {pages.length === 1 ? pages[0].title : `Bảng tính TB 10015 — ${pages.length} sheet`}
           </div>
-          <div className="toolbar-sub">Khổ A4 dọc — kiểm tra rồi in hoặc lưu PDF</div>
+          <div className="toolbar-sub">Khổ A4 dọc — in hoặc tải PDF.{pdfNote ? ` ${pdfNote}` : ""}</div>
         </div>
         <div className="toolbar-actions">
           <button type="button" onClick={() => window.print()} className="btn-print">
             <Printer size={16} weight="bold" aria-hidden />
             In
+          </button>
+          <button type="button" onClick={() => void downloadPdf()} disabled={pdfBusy} className="btn-print">
+            {pdfBusy ? "Đang tạo PDF…" : "Tải PDF"}
           </button>
           <button type="button" onClick={onClose} className="btn-close" aria-label="Đóng">
             <X size={16} weight="bold" aria-hidden />
@@ -110,8 +135,9 @@ export function Tb15SheetPrint({
               </header>
               <h1 className="form-title">{page.title}</h1>
               {page.subtitle ? <p className="form-sub">{page.subtitle}</p> : null}
+              {page.axles ? <Tb15AxleDiagram fit title={page.axles.title} wheels={diagramWheels(page.axles.wheels)} /> : null}
               {page.sections.some((section) => section.formulas?.length) ? (
-                <p className="legend">Ô nền vàng là kết quả của phép tính.</p>
+                <p className="legend">Cột kết quả là số của phép tính.</p>
               ) : null}
               {page.sections.map((section, sectionIndex) => (
                 <section key={`${section.heading}-${sectionIndex}`}>
@@ -138,8 +164,8 @@ export function Tb15SheetPrint({
                               </tr>
                             ) : null}
                             <tr className={line.note ? "calc" : "calc solo"}>
-                              <td className="sym">{line.symbols}</td>
-                              <td>{line.data}</td>
+                              <td className="sym">{line.visual ? <FormulaMath node={line.visual.symbol} /> : line.symbols}</td>
+                              <td>{line.visual ? <FormulaMath node={line.visual.data} /> : line.data}</td>
                               <td className="result">{line.result}</td>
                             </tr>
                           </Fragment>
@@ -259,6 +285,7 @@ const PRINT_CSS = `
   cursor: pointer;
 }
 #tb15-sheet-print .btn-print { border: 0; background: #7e22ce; color: #fff; }
+#tb15-sheet-print .btn-print:disabled { opacity: 0.6; cursor: wait; }
 #tb15-sheet-print .btn-close { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
 #tb15-sheet-print .print-stage { flex: 1; overflow: auto; padding: 16px; }
 #tb15-sheet-print .print-sheet {
@@ -316,13 +343,10 @@ const PRINT_CSS = `
 #tb15-sheet-print .section-name { text-transform: uppercase; }
 #tb15-sheet-print .section-h .result { padding: 0.3mm 1.6mm; }
 #tb15-sheet-print .result {
-  background: #ffe14a;
   color: #111;
   font-weight: 800;
   letter-spacing: 0;
   text-transform: none;
-  -webkit-print-color-adjust: exact;
-  print-color-adjust: exact;
 }
 #tb15-sheet-print .legend { margin: 0 0 2mm; font-size: 9.5pt; color: #334155; }
 #tb15-sheet-print .aside { margin: 0 0 1.6mm; font-size: 11pt; line-height: 1.4; color: #111; }
@@ -353,7 +377,7 @@ const PRINT_CSS = `
 #tb15-sheet-print .data-table td:first-child,
 #tb15-sheet-print .data-table th:first-child { text-align: left; }
 #tb15-sheet-print .data-table.is-text td { text-align: left; font-weight: 700; }
-#tb15-sheet-print .data-table.is-result td { background: #ffe14a; }
+#tb15-sheet-print .data-table.is-result td { font-weight: 800; }
 #tb15-sheet-print .data-table tr { break-inside: avoid; }
 #tb15-sheet-print .formula-table th,
 #tb15-sheet-print .formula-table td {
@@ -384,8 +408,13 @@ const PRINT_CSS = `
 }
 #tb15-sheet-print .formula-table tr.calc td { border-top: 0; padding: 1.1mm 2.6mm 2.6mm; }
 #tb15-sheet-print .formula-table tr.calc.solo td { border-top: 0.25mm solid #d4c4e4; padding: 2.2mm 2.6mm; }
+#tb15-sheet-print .formula-table { table-layout: fixed; }
+#tb15-sheet-print .formula-table th:nth-child(1),
+#tb15-sheet-print .formula-table th:nth-child(2) { width: 39%; }
+#tb15-sheet-print .formula-table th:nth-child(3) { width: 22%; }
 #tb15-sheet-print .formula-table .sym { font-weight: 700; color: #1e3a8a; }
-#tb15-sheet-print .formula-table td.result { width: 22%; font-size: 12pt; text-align: right; white-space: nowrap; }
+#tb15-sheet-print .formula-table .border-b { border-bottom-width: 0.28mm; }
+#tb15-sheet-print .formula-table td.result { width: 22%; font-size: 12pt; text-align: right; }
 #tb15-sheet-print .formula-table tr.solve { break-inside: avoid; break-after: avoid; }
 #tb15-sheet-print .formula-table tr.calc { break-inside: avoid; break-before: avoid; }
 #tb15-sheet-print .sign-row {

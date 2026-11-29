@@ -33,11 +33,23 @@
       <tr><td>9</td><td>Loại ray & mặt cắt</td><td>Menu <code>kiem-toan-cwr-loai-ray</code>. Thêm K = 1,3, E = 210 000 MPa, α = 1,18×10⁻⁵, P_j = 400 kN, khe hở 18 mm (50/60 kg/m) hoặc 20 mm (75 kg/m). [σ] = σ_s / K hiện trên danh sách sau khi chọn mác thép, không lưu cột riêng.</td></tr>
       <tr><td>10</td><td>Kết cấu đường / tà vẹt</td><td>Menu <code>kiem-toan-cwr-ket-cau-duong</code>. Đầu bảng theo 3.2.2-1: Có tải gồm Dưới đầu máy và Dưới toa xe, cạnh Không tải. Dưới đầu máy, Dưới toa xe và Không tải đều tách 2 cột con: hệ số (x ≤ 2 mm) và cao nguyên (x &gt; 2 mm). Cần chạy <code>supabase/migration_20261125_ray_ta_vet.sql</code> để có số hệ số và số thanh/km.</td></tr>
       <tr><td>11</td><td>Sơ đồ trục Y / x</td><td>Mỗi trục một cột đủ rộng cho «Trục n», «Y kN» và «x = … m». Không co theo tỷ lệ mét khi hai trục sát nhau (cặp 2,5 m). Khoảng &gt; 4 m được nới thêm tối đa 40 px. Số x trên hình vẫn là khoảng cách thật kể từ trục 1.</td></tr>
+      <tr><td>12</td><td>exp(−z) trên bước tính</td><td>Rê chuột vào <code>exp(−z)</code> hoặc <code>exp(−số)</code> hiện diễn giải: e^(−z), z = k · khoảng cách (mm), z = 0 thì e^0 = 1, kèm giá trị e^(−z) vừa tính.</td></tr>
+      <tr><td>13</td><td>Bài giải và bản in</td><td>Bỏ bước [ΔT khe], lực nén hai ray Pt và hệ số sử dụng ổn định η trên màn hình, sheet in và báo cáo in. Khe đứt vẫn so milimét với giới hạn. Nhiệt độ khóa là bước 9.</td></tr>
+      <tr><td>14</td><td>Thông số đầu vào · mục 2</td><td>Bảng sức cản dọc thêm cột <code>Q (kN/m)</code> theo bảng 3.2.3, lấy từ <code>tb15_ket_cau_duong.q_kn_m</code>. Tà vẹt II 1 760 = 8,5; II 1 840 = 8,9; III 1 667 = 11,5; WJ = 0. Cùng cột trên sheet in mục III.</td></tr>
+      <tr><td>15</td><td>Tab Tổng quan</td><td>Tab đầu trên Kiểm toán đường ray không mối nối. Sơ đồ 10 bước TB 10015 cho đường có ba lát trên nền đường: đầu vào, ứng suất, [ΔTu], [ΔTd], nhiệt độ khóa, cường độ, ổn định, khe đứt, vùng đệm, kết quả. Nhánh không đạt quay lại bước 1. Cầu, ghi và không ba lát ghi là cần mô hình riêng.</td></tr>
+      <tr><td>16</td><td>Báo cáo in CWR</td><td>Màu chủ đạo xanh <code>#0047AB</code>: tiêu đề, gạch đầu mục, đầu bảng, viền và nút In. Nền đầu mục <code>#e8f1fb</code>. Không còn tím.</td></tr>
+      <tr><td>17</td><td>Ba chữ ký trên báo cáo</td><td>Thanh công cụ báo cáo có ô Người lập, Người kiểm tra, Phê duyệt. Họ tên in phía trên dòng «(Ký, họ tên)» và được lưu cùng hồ sơ báo cáo.</td></tr>
     </tbody>
   </table>
 
   <div class="hist">
     <h2>Lịch sử thay đổi</h2>
+    <p><span class="badge">mới</span> 2026-11-29 — Báo cáo in thêm ô nhập người lập, người kiểm tra và người phê duyệt.</p>
+    <p><span class="badge">mới</span> 2026-11-29 — Báo cáo in CWR đổi màu chủ đạo từ tím sang xanh #0047AB.</p>
+    <p><span class="badge">mới</span> 2026-11-29 — Thêm tab Tổng quan: sơ đồ trình tự tính CWR để trình bày và bảo vệ.</p>
+    <p><span class="badge">mới</span> 2026-11-29 — Thông số đầu vào mục 2 thêm cột Q (kN/m) của bảng 3.2.3.</p>
+    <p><span class="badge">mới</span> 2026-11-29 — Bỏ [ΔT khe], Pt và η khỏi bài giải, sheet in và báo cáo in. Khe đứt giữ phép so milimét.</p>
+    <p><span class="badge">mới</span> 2026-11-28 — Rê chuột vào exp(−z) trên bước η và μ thì hiện diễn giải e^(−z).</p>
     <p><span class="badge">mới</span> 2026-11-27 — Sơ đồ trục: mỗi trục một cột, nhãn lực và lý trình không còn đè lên nhau khi hai trục chỉ cách 2,5 m.</p>
     <p><span class="badge">mới</span> 2026-11-25 — Bảng tà vẹt chia đầu mục như 3.2.2-1: Có tải (Dưới đầu máy, Dưới toa xe) và Không tải. Dưới đầu máy có hai cột con: hệ số và cao nguyên.</p>
     <p><span class="badge">trước</span> 2026-11-25 — Bảng ray thêm K, E, α, P_j, khe hở; [σ] = σ_s / K. Bảng tà vẹt thêm số thanh/km, ba nhánh r của 3.2.2-1 và dòng phụ kiện sức cản nhỏ. Cần chạy <code>supabase/migration_20261125_ray_ta_vet.sql</code>.</p>

@@ -7,6 +7,7 @@ import { deaccent } from "@/i18n/deaccent";
 import source from "@lwr/data/tb10015.json";
 import CwrProjectRails, { CwrGuide } from "./CwrProjectRails";
 import CwrInputParams from "./CwrInputParams";
+import CwrProcessOverview from "./CwrProcessOverview";
 import Tb15GroundCheck from "./Tb15GroundCheck";
 
 type Value = string | number | null;
@@ -193,7 +194,7 @@ function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; add
 export default function CwrFormulaReference() {
   const [sheetName, setSheetName] = useState("1_Độ bền ray");
   const [address, setAddress] = useState("");
-  const [view, setView] = useState<"rails" | "inputs" | "ground" | "excel" | "guide">("rails");
+  const [view, setView] = useState<"overview" | "rails" | "inputs" | "ground" | "excel" | "guide">("rails");
   const { lang } = useLanguage();
   const en = lang === "en";
   const sheet = sheets.find((item) => item.name === sheetName) ?? sheets[0];
@@ -209,10 +210,11 @@ export default function CwrFormulaReference() {
         </div>
       </header>
       <nav aria-label={en ? "TB 10015 views" : "Nội dung TB 10015"} className="tb15-no-print flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1">
-        {([["rails", en ? "Project rails" : "Thanh ray dự án"], ["inputs", en ? "Input parameters" : "Thông số đầu vào"], ["ground", en ? "Ballasted track check (VI)" : "Kiểm toán nền đường"], ["excel", en ? "Source workbook" : "Excel gốc"], ["guide", en ? "Guide" : "Hướng dẫn"]] as const).map(([key, label]) =>
+        {([["overview", en ? "Overview" : "Tổng quan"], ["rails", en ? "Project rails" : "Thanh ray dự án"], ["inputs", en ? "Input parameters" : "Thông số đầu vào"], ["ground", en ? "Ballasted track check (VI)" : "Kiểm toán nền đường"], ["excel", en ? "Source workbook" : "Excel gốc"], ["guide", en ? "Guide" : "Hướng dẫn"]] as const).map(([key, label]) =>
           <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}
             className={`min-h-10 rounded-md px-4 text-sm font-semibold ${view === key ? "bg-[#0047AB] text-white" : "text-slate-700 hover:bg-slate-100"}`}>{label}</button>)}
       </nav>
+      {view === "overview" && <CwrProcessOverview en={en} />}
       <div hidden={view !== "rails"}>
         <CwrProjectRails en={en} sectionAreas={sectionAreas} openCell={(name, cell) => { setSheetName(name); setAddress(cell); setView("excel"); }} />
       </div>

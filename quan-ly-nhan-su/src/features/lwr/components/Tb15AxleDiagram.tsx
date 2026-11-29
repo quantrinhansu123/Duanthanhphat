@@ -22,7 +22,7 @@ type PlacedAxle = {
  * Trục gần nhau (ví dụ cặp giá chuyển hướng 2,5 m) không còn bị co về cùng một điểm trên hình.
  * Khoảng cách lớn hơn 4 m được nới thêm một chút để các cụm trục vẫn tách nhau.
  */
-function placeAxles(axles: Tb15Wheel[], en: boolean): { placed: PlacedAxle[]; width: number } {
+function placeAxles(axles: Tb15Wheel[], en: boolean, fit: boolean): { placed: PlacedAxle[]; width: number } {
   const origin = axles[0]?.x_m ?? 0;
   const labels = axles.map((wheel, index) => ({
     key: wheel.id ?? `${wheel.stt}-${wheel.x_m}`,
@@ -39,13 +39,18 @@ function placeAxles(axles: Tb15Wheel[], en: boolean): { placed: PlacedAxle[]; wi
   const placed: PlacedAxle[] = labels.map((label, index) => {
     if (index > 0) {
       const gapM = axles[index].x_m - axles[index - 1].x_m;
-      const breathe = Math.min(40, Math.max(0, gapM - 4) * 2.5);
+      const breathe = fit ? 0 : Math.min(40, Math.max(0, gapM - 4) * 2.5);
       cursor += slot + breathe;
     }
     const at = cursor;
     return { ...label, x: at };
   });
   return { placed, width: Math.ceil(cursor + slot / 2 + pad) };
+}
+
+/** Đổi danh sách bánh của phép tính sang trục của sơ đồ. Trục 1 giữ x đã dịch về 0. */
+export function diagramWheels(wheels: { position: number; load: number }[]): Tb15Wheel[] {
+  return wheels.map((wheel, index) => ({ stt: index + 1, x_m: wheel.position, p_j_kn: wheel.load }));
 }
 
 /** Đưa trục 1 về x = 0. Danh mục Excel đang để mốc 0 ở giữa đoàn xe. */
@@ -56,24 +61,24 @@ export function wheelsFromFirstAxle(wheels: Tb15Wheel[]): Tb15Wheel[] {
   return sorted.map((wheel) => ({ ...wheel, x_m: wheel.x_m - origin }));
 }
 
-/** Sơ đồ trục Y1…Yn và khoảng cách x kể từ trục 1, cùng bảng số. */
-export function Tb15AxleDiagram({ wheels, title, en = false }: { wheels: Tb15Wheel[]; title: string; en?: boolean }) {
+/** Sơ đồ trục Y1…Yn và khoảng cách x kể từ trục 1, cùng bảng số. fit = co vừa khổ in, bỏ bảng số. */
+export function Tb15AxleDiagram({ wheels, title, en = false, fit = false }: { wheels: Tb15Wheel[]; title: string; en?: boolean; fit?: boolean }) {
   const axles = [...wheels].sort((a, b) => a.stt - b.stt || a.x_m - b.x_m);
   if (!axles.length) {
     return <p className="px-4 py-6 text-sm text-slate-500">{en ? "This scheme has no axles." : "Sơ đồ này chưa có trục."}</p>;
   }
-  const { placed, width } = placeAxles(axles, en);
+  const { placed, width } = placeAxles(axles, en, fit);
   const railY = 86;
   const height = 128;
 
   return (
-    <div className="space-y-3 p-3 sm:p-4">
-      <p className="text-sm font-semibold text-slate-900">{title}</p>
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-slate-50">
+    <div className={fit ? undefined : "space-y-3 p-3 sm:p-4"} style={fit ? { marginTop: "2mm" } : undefined}>
+      {title ? <p className="text-sm font-semibold text-slate-900">{title}</p> : null}
+      <div className={fit ? undefined : "overflow-x-auto rounded-lg border border-slate-200 bg-slate-50"} style={fit ? { border: "0.3mm solid #cbd5e1", background: "#f8fafc" } : undefined}>
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="block h-auto w-full"
-          style={{ minWidth: width }}
+          style={fit ? { width: "100%", height: "auto" } : { minWidth: width }}
           role="img"
           aria-label={en ? "Axle load diagram" : "Sơ đồ tải trục"}
         >
@@ -95,6 +100,7 @@ export function Tb15AxleDiagram({ wheels, title, en = false }: { wheels: Tb15Whe
           ))}
         </svg>
       </div>
+      {fit ? null : (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[28rem] border-collapse text-left text-xs sm:text-sm">
           <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
@@ -117,6 +123,7 @@ export function Tb15AxleDiagram({ wheels, title, en = false }: { wheels: Tb15Whe
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

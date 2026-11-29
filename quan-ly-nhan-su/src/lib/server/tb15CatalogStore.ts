@@ -97,11 +97,10 @@ function isMissingRelation(error: { message?: string; code?: string } | null) {
   );
 }
 
-async function trySupabaseList(key: Tb15CatalogKey): Promise<Tb15Row[] | null> {
+async function trySupabaseList(key: Tb15CatalogKey, db = createAdminClient()): Promise<Tb15Row[] | null> {
   const meta = catalogByKey(key);
   if (!meta) return [];
   try {
-    const db = createAdminClient();
     if (key === "so_do_tai") {
       const { data, error } = await db.from(meta.table).select("*, wheels:tb15_so_do_tai_banh(*)").order("ma");
       if (error) throw error;
@@ -153,11 +152,40 @@ function withStoredAllowable(rows: Tb15Row[]): Tb15Row[] {
   });
 }
 
+function finishCatalog(key: Tb15CatalogKey, rows: Tb15Row[], backend: "supabase" | "json") {
+  if (key === "khi_hau") return { rows: withSeedMonthly(rows), backend };
+  if (key === "mac_thep") return { rows: withStoredAllowable(rows), backend };
+  return { rows, backend };
+}
+
 export async function listCatalog(key: Tb15CatalogKey): Promise<{ rows: Tb15Row[]; backend: "supabase" | "json" }> {
   const result = await listCatalogRaw(key);
-  if (key === "khi_hau") return { ...result, rows: withSeedMonthly(result.rows) };
-  if (key === "mac_thep") return { ...result, rows: withStoredAllowable(result.rows) };
-  return result;
+  return finishCatalog(key, result.rows, result.backend);
+}
+
+/** Một lần đăng nhập, một client, đọc song song mọi bảng. JSON chỉ đọc một lần nếu Supabase không có bảng. */
+export async function listAllCatalogs(keys: readonly Tb15CatalogKey[]) {
+  const db = createAdminClient();
+  const listed = await Promise.all(keys.map(async (key) => {
+    try {
+      return { key, rows: await trySupabaseList(key, db), error: null as string | null };
+    } catch (error) {
+      return { key, rows: null, error: error instanceof Error ? error.message : "Không đọc được bảng." };
+    }
+  }));
+  const bundle = listed.some((item) => item.rows === null && !item.error) ? await readJsonBundle() : null;
+  const catalogs: Partial<Record<Tb15CatalogKey, { rows: Tb15Row[]; backend: "supabase" | "json" }>> = {};
+  const failed: Tb15CatalogKey[] = [];
+  for (const item of listed) {
+    if (item.error) {
+      failed.push(item.key);
+      continue;
+    }
+    const backend = item.rows ? "supabase" : "json";
+    const rows = item.rows ?? bundle?.[item.key] ?? [];
+    catalogs[item.key] = finishCatalog(item.key, rows, backend);
+  }
+  return { catalogs, failed };
 }
 
 function cleanPayload(key: Tb15CatalogKey, raw: Record<string, unknown>, id?: string): Tb15Row {

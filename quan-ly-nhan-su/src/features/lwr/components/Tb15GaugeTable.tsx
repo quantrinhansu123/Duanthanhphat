@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { cantBeta } from "../lib/tb15-ground";
-import { draftForGauge, type GaugeDraft, type GaugeMm } from "../lib/tb15-gauge";
+import { activeDeltaH, draftForGauge, gaugeNumbers, saveGaugeProfile, type GaugeDraft, type GaugeMm } from "../lib/tb15-gauge";
 
 function fmt(n: number, digits = 4) {
   return n.toLocaleString("vi-VN", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -12,17 +13,27 @@ export function Tb15GaugeTable({
   en = false,
   draft,
   onChange,
-  deltaH,
 }: {
   en?: boolean;
   draft: GaugeDraft;
   onChange: (next: GaugeDraft) => void;
-  deltaH: number;
 }) {
-  const H = Number(draft.vehicle === "dau_may" ? draft.cgLocomotiveMm : draft.cgWagonMm);
-  const S = Number(draft.railCenterMm);
-  const ready = Number.isFinite(H) && H > 0 && Number.isFinite(S) && S > 0 && Number.isFinite(deltaH);
-  const beta = ready ? cantBeta(deltaH, H, S) : null;
+  const [saved, setSaved] = useState("");
+  const deltaH = activeDeltaH(draft);
+  const geometry = gaugeNumbers(draft);
+  const sized = "error" in geometry ? null : geometry;
+  const beta = sized ? cantBeta(deltaH, sized.cgHeightMm, sized.railCenterMm) : null;
+
+  function save() {
+    if ("error" in geometry) {
+      setSaved(en ? "Enter H and S greater than 0 before saving." : "Nhập H và S lớn hơn 0 trước khi lưu.");
+      return;
+    }
+    saveGaugeProfile(draft);
+    setSaved(en
+      ? `Saved. Δh is ${draft.deltaH1435 || "0"} mm for 1,435 and ${draft.deltaH1000 || "0"} mm for 1,000.`
+      : `Đã lưu. Δh khổ 1.435 mm là ${draft.deltaH1435 || "0"} mm, khổ 1.000 mm là ${draft.deltaH1000 || "0"} mm.`);
+  }
 
   function patch(partial: Partial<GaugeDraft>) {
     onChange({ ...draft, ...partial });
@@ -44,8 +55,6 @@ export function Tb15GaugeTable({
           <tbody>
             {([1435, 1000] as GaugeMm[]).map((gauge) => {
               const selected = draft.gauge === gauge;
-              const row = selected ? draft : draftForGauge(gauge, draft);
-              const rowLocked = gauge === 1435;
               return (
                 <tr key={gauge} className={selected ? "bg-blue-50" : "hover:bg-slate-50"}>
                   <td className="px-3 py-2">
@@ -58,44 +67,52 @@ export function Tb15GaugeTable({
                     />
                   </td>
                   <td className="px-3 py-2 font-semibold">{gauge}</td>
-                  <td className="px-3 py-2">
-                    {rowLocked ? (
-                      <span className="font-mono">1.500</span>
-                    ) : (
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        disabled={!selected}
-                        value={selected ? draft.railCenterMm : ""}
-                        placeholder={en ? "Enter S" : "Nhập S"}
-                        onChange={(e) => patch({ railCenterMm: e.target.value })}
-                        className={field}
-                      />
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      disabled={!selected}
-                      value={selected ? draft.cgLocomotiveMm : row.cgLocomotiveMm}
-                      onChange={(e) => patch({ cgLocomotiveMm: e.target.value })}
-                      className={field}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      disabled={!selected}
-                      value={selected ? draft.cgWagonMm : row.cgWagonMm}
-                      onChange={(e) => patch({ cgWagonMm: e.target.value })}
-                      className={field}
-                    />
-                  </td>
+                  {gauge === 1435 ? (
+                    <>
+                      <td className="px-3 py-2 font-mono">1.500</td>
+                      <td className="px-3 py-2 font-mono">2.300</td>
+                      <td className="px-3 py-2 font-mono">2.300</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={draft.railCenterMm}
+                          placeholder={en ? "Enter S" : "Nhập S"}
+                          onFocus={() => { if (!selected) onChange(draftForGauge(1000, draft)); }}
+                          onChange={(e) => patch({ gauge: 1000, railCenterMm: e.target.value })}
+                          className={field}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={draft.cgLocomotiveMm}
+                          placeholder={en ? "Enter H" : "Nhập H"}
+                          onFocus={() => { if (!selected) onChange(draftForGauge(1000, draft)); }}
+                          onChange={(e) => patch({ gauge: 1000, cgLocomotiveMm: e.target.value })}
+                          className={field}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={draft.cgWagonMm}
+                          placeholder={en ? "Enter H" : "Nhập H"}
+                          onFocus={() => { if (!selected) onChange(draftForGauge(1000, draft)); }}
+                          onChange={(e) => patch({ gauge: 1000, cgWagonMm: e.target.value })}
+                          className={field}
+                        />
+                      </td>
+                    </>
+                  )}
                 </tr>
               );
             })}
@@ -133,13 +150,17 @@ export function Tb15GaugeTable({
                   ? "Standard pair H = 2,300 mm and S = 1,500 mm. The check uses β = 0.002·Δh, matching the workbook."
                   : "Cặp chuẩn H = 2.300 mm, S = 1.500 mm. Sheet kiểm toán dùng β = 0,002·Δh, khớp bảng tính Excel.")
                 : (en
-                  ? `Using H = ${fmt(H, 0)} mm and S = ${fmt(S, 0)} mm.`
-                  : `Đang dùng H = ${fmt(H, 0)} mm và S = ${fmt(S, 0)} mm.`)}
+                  ? `Using H = ${fmt(sized.cgHeightMm, 0)} mm and S = ${fmt(sized.railCenterMm, 0)} mm.`
+                  : `Đang dùng H = ${fmt(sized.cgHeightMm, 0)} mm và S = ${fmt(sized.railCenterMm, 0)} mm.`)}
             </p>
           </>
         ) : (
           <p>{en ? "Enter H and S for the 1,000 mm gauge. Δh is the unbalanced cant in mm." : "Nhập H và S cho khổ 1.000 mm. Δh là siêu cao không cân bằng, tính bằng mm."}</p>
         )}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={save} className="h-9 rounded-lg bg-[#0047AB] px-4 text-sm font-semibold text-white">{en ? "Save" : "Lưu"}</button>
+          {saved ? <p className="text-sm">{saved}</p> : null}
+        </div>
       </div>
     </div>
   );

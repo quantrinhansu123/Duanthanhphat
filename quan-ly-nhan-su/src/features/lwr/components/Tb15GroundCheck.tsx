@@ -1,15 +1,17 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { catalogByKey, type Tb15Row } from "@/lib/tb15Catalogs";
+import { loadTb15CatalogBundle } from "@/lib/tb15CatalogClient";
 import { useAccess } from "@/lib/useAccess";
-import type { Tb15Trial, Tb15TrialForm, Tb15TrialParameter, Tb15TrialSummary } from "../lib/tb15-trial";
+import type { Tb15ReportProfile, Tb15Trial, Tb15TrialForm, Tb15TrialParameter, Tb15TrialSummary } from "../lib/tb15-trial";
 import type { GaugeMm, VehicleKind } from "../lib/tb15-gauge";
 import { checkTb15Ground, type GroundCheckInput, type IrregularInput, type RiseMethod } from "../lib/tb15-ground";
 import { buildTb15Step10, type Step10Origin } from "../lib/tb15-step10";
-import { GAUGE_STANDARD, gaugeNumbers, type GaugeDraft } from "../lib/tb15-gauge";
+import { activeDeltaH, deltaHText, GAUGE_STANDARD, gaugeNumbers, loadGaugeProfile, withDeltaH, type GaugeDraft } from "../lib/tb15-gauge";
 import { Tb15AxleDiagram, wheelsFromFirstAxle } from "./Tb15AxleDiagram";
 import { Tb15GaugeTable } from "./Tb15GaugeTable";
+import { Tb15ReportPrint } from "./Tb15ReportPrint";
 import { Tb15SheetPrint, type Tb15PrintPage } from "./Tb15SheetPrint";
 import { Tb15Step10Report } from "./Tb15Step10Report";
 
@@ -49,8 +51,28 @@ const fields = [
   ["extra", "Ứng suất kéo phụ σf (MPa)", ""],
   ["braking", "Ứng suất kéo/hãm σz (MPa)", ""],
 ] as const;
-const control = "mt-1 block w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm";
-const locked = "mt-1 block w-full rounded border border-slate-200 bg-slate-50 px-2 py-2 text-sm text-slate-800";
+const control = "mt-1 block h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm";
+const locked = "mt-1 block h-10 w-full rounded-md border border-slate-200 bg-slate-50 px-2 text-sm text-slate-800";
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col text-sm font-medium text-slate-800">
+      <span>{label}</span>
+      {children}
+      {hint ? <span className="mt-1 text-xs font-normal leading-5 text-slate-500">{hint}</span> : null}
+    </label>
+  );
+}
+
+function FormBlock({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-3">
+      <h3 className="text-sm font-bold text-[#0047AB]">{title}</h3>
+      {note ? <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p> : null}
+      <div className="mt-3 grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </section>
+  );
+}
 const format = (n: number | null) => n === null ? "—" : n.toLocaleString("vi-VN", { maximumFractionDigits: 4 });
 
 function tractionKind(value: unknown) {
@@ -165,7 +187,6 @@ export default function Tb15GroundCheck() {
   const [alignment, setAlignment] = useState<"thang" | "cong">("thang");
   const [climateMonth, setClimateMonth] = useState(() => new Date().getMonth() + 1);
   const [gauge, setGauge] = useState<GaugeDraft>(GAUGE_STANDARD);
-  const [deltaH, setDeltaH] = useState(0);
   const [schemeId, setSchemeId] = useState("");
   const [trackId, setTrackId] = useState("");
   const [radiusDraft, setRadiusDraft] = useState("");
@@ -175,11 +196,13 @@ export default function Tb15GroundCheck() {
   const [nums, setNums] = useState<Nums>(defaultNums);
   const [confirmed, setConfirmed] = useState(false);
   const [printPages, setPrintPages] = useState<Tb15PrintPage[] | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const viewingRef = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [trials, setTrials] = useState<Tb15TrialSummary[]>([]);
   const [trialsNote, setTrialsNote] = useState("");
   const [saveTitle, setSaveTitle] = useState("");
+  const [reportProfile, setReportProfile] = useState<Tb15ReportProfile | null>(null);
   const [saving, setSaving] = useState(false);
   const [opened, setOpened] = useState<Tb15Trial | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Tb15TrialSummary | null>(null);
@@ -191,6 +214,20 @@ export default function Tb15GroundCheck() {
     if (!response.ok) throw new Error(value.error || "Không tải được bản lưu.");
     setTrials(Array.isArray(value.trials) ? value.trials : []);
   }
+
+  useEffect(() => {
+    const saved = loadGaugeProfile();
+    if (!saved) return;
+    setGauge({
+      gauge: saved.gauge,
+      vehicle: saved.vehicle,
+      railCenterMm: saved.railCenterMm,
+      cgLocomotiveMm: saved.cgLocomotiveMm,
+      cgWagonMm: saved.cgWagonMm,
+      deltaH1435: saved.deltaH1435,
+      deltaH1000: saved.deltaH1000,
+    });
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -219,27 +256,27 @@ export default function Tb15GroundCheck() {
   }, [trackId, data.ket_cau_duong, data.on_dinh_nen]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void Promise.all(catalogs.map(async ([key, title]) => {
-      try {
-        const response = await fetch(`/api/tb15-catalogs/${key}`, { signal: controller.signal, cache: "no-store" });
-        const value = await response.json();
-        if (!response.ok || !Array.isArray(value.rows)) throw new Error(String(response.status));
-        return { key, value: { rows: value.rows as Tb15Row[], backend: value.backend } };
-      } catch {
-        return { key, title };
-      }
-    })).then((entries) => {
-      if (controller.signal.aborted) return;
-      setData(Object.fromEntries(entries.flatMap(({ key, value }) => value ? [[key, value]] : [])));
-      setFailures(entries.flatMap(({ title }) => title ? [title] : []));
+    let live = true;
+    void loadTb15CatalogBundle().then((bundle) => {
+      if (!live) return;
+      const entries = catalogs.map(([key, title]) => {
+        const value = bundle[key];
+        return value && Array.isArray(value.rows) ? { key, value } : { title };
+      });
+      setData(Object.fromEntries(entries.flatMap((entry) => "value" in entry && entry.value ? [[entry.key, entry.value]] : [])));
+      setFailures(entries.flatMap((entry) => "title" in entry && entry.title ? [entry.title] : []));
+      setLoading(false);
+    }).catch((error) => {
+      if (!live) return;
+      setFailures([error instanceof Error ? error.message : "Không tải được danh mục."]);
       setLoading(false);
     });
-    return () => controller.abort();
+    return () => { live = false; };
   }, []);
 
   function run(form: HTMLFormElement) {
     setAudit(null);
+    setReportOpen(false);
     setSourceLines([]);
     setError("");
     try {
@@ -330,7 +367,7 @@ export default function Tb15GroundCheck() {
         resistance: number(track?.r_khong_tai), lateralResistance: number(track?.q_kn_m),
         speed: read("speed"), speedCoefficient: speedFactor.coefficient,
         speedCapKmh: speedFactor.speedCapKmh, highSpeedFactor: speedFactor.highSpeedFactor,
-        lateralFactor: number(matchingFactor.he_so), radius, cantDeficiency: read("cant"),
+        lateralFactor: number(matchingFactor.he_so), radius, cantDeficiency: activeDeltaH(gauge),
         cgHeightMm: geometry.cgHeightMm, railCenterMm: geometry.railCenterMm,
         minRailTemperature: airMin,
         maxRailTemperature: airMax + 20, lockTolerance: read("tolerance"), lockAdjustment: read("adjustment"),
@@ -340,10 +377,10 @@ export default function Tb15GroundCheck() {
         irregular,
       };
       const riseLabel = riseMethod === "uniform"
-        ? "B.0.3 — bước sóng đều"
+        ? "B.0.3 — Ổn định đường ray mối nối thống nhất"
         : riseMethod === "min"
-          ? "Giá trị nhỏ hơn của B.0.3 và B.0.4"
-          : "B.0.4 — bước sóng không đều";
+          ? "B.0.3 và B.0.4 — η lấy [ΔTu] nhỏ hơn"
+          : "B.0.4 — Ổn định bước sóng không đều";
       const parameters: Tb15TrialParameter[] = [
         ["Kết cấu", "Có ba lát"],
         ["Vị trí", "Trên nền đường"],
@@ -385,7 +422,7 @@ export default function Tb15GroundCheck() {
         ["Loại sức kéo", traction === "electric" ? "Điện" : "Diesel"],
         ["Hệ số vận tốc", `${speedFactor.row.nhan}: ${format(speedFactor.coefficient)}`],
         ["Tốc độ thiết kế (km/h)", format(read("speed"))],
-        ["Siêu cao Δh (mm)", format(read("cant"))],
+        [`Siêu cao Δh khổ ${gauge.gauge} (mm)`, format(activeDeltaH(gauge))],
         ["Phương pháp [ΔTu]", riseLabel],
         ["Biên độ khóa (°C)", format(read("tolerance"))],
         ["ΔTk (°C)", format(read("adjustment"))],
@@ -444,7 +481,7 @@ export default function Tb15GroundCheck() {
       ket_cau_duong: picks.ket_cau_duong, do_cung_goi: picks.do_cung_goi, so_do_tai: picks.so_do_tai,
       mo_men_can: picks.mo_men_can, he_so_tai: factorId, on_dinh_nen: ballastRowId,
       traction: picks.traction, riseMethod: picks.riseMethod,
-      speed: nums.speed, cant: String(deltaH), tolerance: nums.tolerance, adjustment: nums.adjustment,
+      speed: nums.speed, cant: deltaHText(gauge), tolerance: nums.tolerance, adjustment: nums.adjustment,
       gap: nums.gap, extra: nums.extra, braking: nums.braking,
     };
   }
@@ -506,14 +543,15 @@ export default function Tb15GroundCheck() {
     setAlignment(form.alignment);
     setRadiusDraft(form.radius);
     setClimateMonth(form.climateMonth);
-    setGauge({
+    setGauge((prev) => ({
       gauge: form.gauge,
       vehicle: form.vehicle,
       railCenterMm: form.gauge === 1435 ? "1500" : form.railCenterMm,
       cgLocomotiveMm: form.cgLocomotiveMm,
       cgWagonMm: form.cgWagonMm,
-    });
-    setDeltaH(Number(form.cant) || 0);
+      deltaH1435: form.gauge === 1435 ? form.cant : prev.deltaH1435,
+      deltaH1000: form.gauge === 1000 ? form.cant : prev.deltaH1000,
+    }));
     setSchemeId(form.so_do_tai);
     setTrackId(form.ket_cau_duong);
     setFactorId(form.he_so_tai);
@@ -543,7 +581,7 @@ export default function Tb15GroundCheck() {
       const response = await fetch("/api/lwr/tb15-trials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, sourceLines, input: audit.input, origin: audit.origin, parameters: audit.parameters, form: currentForm() }),
+        body: JSON.stringify({ title, sourceLines, input: audit.input, origin: audit.origin, parameters: audit.parameters, form: currentForm(), report: reportProfile }),
       });
       const value = await response.json();
       if (!response.ok) throw new Error(value.error || "Không lưu được.");
@@ -554,6 +592,31 @@ export default function Tb15GroundCheck() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveReport(profile: Tb15ReportProfile) {
+    if (!audit) throw new Error("Chưa có kết quả tính.");
+    const named = profile.project.trim() || profile.item.trim() || profile.code.trim();
+    const title = (named ? `Báo cáo ${named}` : `Báo cáo CWR ${new Date().toLocaleString("vi-VN")}`).slice(0, 120);
+    const response = await fetch("/api/lwr/tb15-trials", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title,
+        sourceLines,
+        input: audit.input,
+        origin: audit.origin,
+        parameters: audit.parameters,
+        form: currentForm(),
+        report: profile,
+      }),
+    });
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error || "Không lưu được báo cáo.");
+    setReportProfile(profile);
+    setSaveTitle(title);
+    await loadTrials();
+    return title;
   }
 
   async function openTrial(id: string) {
@@ -567,6 +630,7 @@ export default function Tb15GroundCheck() {
       setSourceLines(trial.sourceLines);
       setAudit({ input: trial.input, result: trial.result, origin: trial.origin, parameters: trial.parameters });
       setSaveTitle(trial.title);
+      setReportProfile(trial.report);
       setOpened(trial);
       setError("");
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -624,6 +688,7 @@ export default function Tb15GroundCheck() {
         kicker: "TB 10015",
         title: sheet.title,
         subtitle: sheet.scope,
+        axles: sheet.diagram,
         sections: [
           ...sheet.items.map((entry) => ({
             heading: entry.label,
@@ -634,6 +699,7 @@ export default function Tb15GroundCheck() {
               symbols: step.symbols,
               data: step.values.map((piece) => piece.text).join(""),
               result: step.result,
+              visual: step.visual,
             })),
           })),
           ...(sheet.table ? [{
@@ -645,14 +711,55 @@ export default function Tb15GroundCheck() {
     ]);
   }
 
+  function catalogField(key: CatalogKey, hint?: string) {
+    const meta = catalogs.find((item) => item[0] === key);
+    if (!meta) return null;
+    const [, title, rowLabel] = meta;
+    if (key === "he_so_tai" || key === "on_dinh_nen") {
+      const selected = key === "he_so_tai" ? factorId : ballastRowId;
+      const empty = key === "he_so_tai"
+        ? (alignment === "cong" && !(radiusValue >= 300) ? "Nhập bán kính cong để tra hệ số" : "Chưa có hệ số cho bán kính này")
+        : "Chọn kết cấu đường để lấy B.0.4-1";
+      return (
+        <Field key={key} label={title} hint={hint}>
+          <select name={key} value={selected} required className={control} onChange={(event) => key === "he_so_tai" ? setFactorId(event.target.value) : setBallastRowId(event.target.value)}>
+            <option value="">{empty}</option>
+            {(data[key]?.rows ?? []).filter((row) => key !== "he_so_tai" || row.loai !== "van_toc").map((row) => <option key={row.id} value={String(row.id)}>{rowLabel(row)}</option>)}
+          </select>
+        </Field>
+      );
+    }
+    return (
+      <Field key={key} label={title} hint={hint}>
+        <select name={key} value={picks[key as PickKey] ?? ""} required className={control} onChange={(event) => {
+          const value = event.target.value;
+          setPicks((prev) => ({ ...prev, [key]: value }));
+          if (key === "so_do_tai") setSchemeId(value);
+          if (key === "ket_cau_duong") setTrackId(value);
+        }}>
+          <option value="">Chọn {catalogByKey(key)?.title.toLowerCase()}</option>
+          {rowsFor(key).map((row) => <option key={row.id} value={row.id}>{rowLabel(row)}</option>)}
+        </select>
+      </Field>
+    );
+  }
+
+  const scheme = data.so_do_tai?.rows.find((row) => row.id === schemeId);
+  const schemeWheels = wheelsFromFirstAxle(scheme && Array.isArray(scheme.wheels) ? scheme.wheels : []);
+  const uniformOn = picks.riseMethod === "uniform" || picks.riseMethod === "min";
+  const irregularOn = picks.riseMethod !== "uniform";
+
   return (
     <section className="tb15-print-root space-y-4 rounded-lg border border-slate-200 bg-white p-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Tính thử kiểm toán nền đường có ba lát</h2>
-          <p className="mt-1 text-sm text-slate-600">E, α, K, σ_s và l₀, i₀, ΔP lấy theo danh mục. Đệm D theo độ cứng gối. B.0.4-1 theo tà vẹt, B.0.4-2 theo phụ kiện đã chọn. Hệ số lực ngang tra theo đường thẳng hoặc bán kính. Hệ số vận tốc tra theo tốc độ và loại sức kéo trong cùng bảng. Tmin và Tmax không khí là trung bình 12 tháng của trạm. Tmin ray bằng trung bình Tmin, Tmax ray bằng trung bình Tmax cộng 20 °C. Sheet này chạy cho nền có ba lát. Trên cầu và không ba lát được gắn dữ liệu, chưa có mô hình lực tương tác.</p>
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">Chọn danh mục theo từng nhóm bên dưới, rồi bấm Tính kiểm toán. E, α, K và nhiệt độ lấy từ danh mục. Trên cầu và không ba lát chưa có mô hình lực.</p>
         </div>
-        <button type="button" onClick={openPrint} className="tb15-no-print h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800">In sheet kiểm toán</button>
+        <div className="tb15-no-print flex flex-wrap gap-2">
+          <button type="button" onClick={openPrint} className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800">In sheet kiểm toán</button>
+          <button type="button" disabled={!audit} onClick={() => setReportOpen(true)} title={audit ? "In báo cáo theo mẫu trình CWR" : "Tính kiểm toán trước khi in báo cáo"} className="h-9 rounded-lg bg-[#0047AB] px-3 text-xs font-semibold text-white disabled:opacity-50">In báo cáo</button>
+        </div>
       </header>
       {loading && <p role="status" className="text-sm">Đang tải danh mục…</p>}
       {failures.length > 0 && <p role="alert" className="text-sm text-red-800">Không tải được danh mục hoặc tài khoản thiếu quyền xem: {failures.join(", ")}.</p>}
@@ -690,9 +797,9 @@ export default function Tb15GroundCheck() {
           Đang xem bản lưu «{opened.title}». Các ô bên dưới đã được điền lại.
         </p>
       )}
-      <form ref={formRef} onChange={() => { viewingRef.current = false; setAudit(null); setSourceLines([]); setError(""); setOpened(null); }} onSubmit={(event) => { event.preventDefault(); run(event.currentTarget); }}>
-        <fieldset className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
-          <legend className="px-1 text-sm font-semibold text-slate-900">Trường hợp tính</legend>
+      <form ref={formRef} className="space-y-3" onChange={() => { viewingRef.current = false; setAudit(null); setReportOpen(false); setSourceLines([]); setError(""); setOpened(null); }} onSubmit={(event) => { event.preventDefault(); run(event.currentTarget); }}>
+        <fieldset className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <legend className="px-1 text-sm font-bold text-[#0047AB]">1. Trường hợp tính</legend>
           <label className="text-sm font-medium text-slate-800">Kết cấu
             <select value={ballast} onChange={(e) => {
               setBallast(e.target.value as "co" | "khong");
@@ -729,84 +836,91 @@ export default function Tb15GroundCheck() {
             )}
           </label>
         </fieldset>
-        <div className="mt-3 rounded-lg border border-slate-200">
-          <p className="border-b border-slate-200 px-3 py-2 text-sm font-semibold text-slate-900">Khổ ray và chiều cao trọng tâm</p>
-          <Tb15GaugeTable draft={gauge} onChange={setGauge} deltaH={deltaH} />
-        </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {catalogs.map(([key, title, rowLabel]) => {
-            if (key === "he_so_tai" || key === "on_dinh_nen") {
-              const hint = key === "he_so_tai" ? "tự chọn theo bán kính" : "tự chọn theo loại tà vẹt của kết cấu";
-              const selected = key === "he_so_tai" ? factorId : ballastRowId;
-              const empty = key === "he_so_tai"
-                ? (alignment === "cong" && !(radiusValue >= 300) ? "Nhập bán kính cong để tra hệ số" : "Chưa có hệ số cho bán kính này")
-                : "Chọn kết cấu đường để lấy B.0.4-1";
-              return (
-                <label key={key} className="text-sm font-medium text-slate-800">
-                  {title} <span className="text-xs font-normal text-slate-500">· {hint}</span>
-                  <select name={key} value={selected} required className={control} onChange={(e) => key === "he_so_tai" ? setFactorId(e.target.value) : setBallastRowId(e.target.value)}>
-                    <option value="">{empty}</option>
-                    {(data[key]?.rows ?? []).filter((row) => key !== "he_so_tai" || row.loai !== "van_toc").map((row) => <option key={row.id} value={String(row.id)}>{rowLabel(row)}</option>)}
-                  </select>
-                </label>
-              );
-            }
-            const station = (
-              <label key={key} className="text-sm font-medium text-slate-800">
-                {title} {data[key]?.backend && <span className="text-xs font-normal text-slate-500">· {data[key]?.backend === "supabase" ? "Supabase" : "JSON dự phòng"}</span>}
-                <select name={key} value={picks[key as PickKey] ?? ""} required className={control} onChange={(e) => {
-                  const value = e.target.value;
-                  setPicks((prev) => ({ ...prev, [key]: value }));
-                  if (key === "so_do_tai") setSchemeId(value);
-                  if (key === "ket_cau_duong") setTrackId(value);
-                }}>
-                  <option value="">Chọn {catalogByKey(key)?.title.toLowerCase()}</option>
-                  {rowsFor(key).map((row) => <option key={row.id} value={row.id}>{rowLabel(row)}</option>)}
-                </select>
-              </label>
-            );
-            if (key !== "khi_hau") return station;
-            return (
-              <Fragment key={key}>
-                {station}
-                <p className="self-end text-xs leading-5 text-slate-500">Tmin và Tmax không khí lấy trung bình 12 tháng của trạm này. Tmax ray cộng thêm 20 °C.</p>
-              </Fragment>
-            );
-          })}
-          <label className="text-sm font-medium text-slate-800">Loại sức kéo
-            <select name="traction" value={picks.traction} required className={control} onChange={(e) => setPicks((prev) => ({ ...prev, traction: e.target.value }))}>
+        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+          <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-bold text-[#0047AB]">2. Khổ ray và chiều cao trọng tâm</h3>
+          <Tb15GaugeTable draft={gauge} onChange={setGauge} />
+        </section>
+        <FormBlock title="3. Khí hậu và ray" note="Tmin và Tmax không khí là trung bình 12 tháng của trạm. Tmax ray cộng thêm 20 °C.">
+          {catalogField("khi_hau")}
+          {catalogField("loai_ray")}
+          {catalogField("mac_thep")}
+        </FormBlock>
+        <FormBlock title="4. Kết cấu và phụ kiện">
+          {catalogField("ket_cau_duong")}
+          {catalogField("do_cung_goi")}
+          {catalogField("on_dinh_nen", "Tự chọn theo loại tà vẹt của kết cấu")}
+          {catalogField("mo_men_can")}
+        </FormBlock>
+        <FormBlock title="5. Tải và sức kéo">
+          {catalogField("so_do_tai")}
+          {catalogField("he_so_tai", "Tự chọn theo đường thẳng hoặc bán kính")}
+          <Field label="Loại sức kéo">
+            <select name="traction" value={picks.traction} required className={control} onChange={(event) => setPicks((prev) => ({ ...prev, traction: event.target.value }))}>
               <option value="">Chọn loại sức kéo</option>
               <option value="electric">Điện</option>
               <option value="diesel">Diesel</option>
             </select>
-          </label>
-          <label className="text-sm font-medium text-slate-800">Phương pháp [ΔT_u] ổn định
-            <select name="riseMethod" value={picks.riseMethod} required className={control} onChange={(e) => setPicks((prev) => ({ ...prev, riseMethod: e.target.value }))}>
-              <option value="irregular">B.0.4 — bước sóng không đều (mặc định)</option>
-              <option value="uniform">B.0.3 — bước sóng đều</option>
-              <option value="min">Lấy giá trị nhỏ hơn của B.0.3 và B.0.4</option>
-            </select>
-          </label>
-          {fields.map(([name, label, value]) => (
-            <label key={name} className="text-sm font-medium text-slate-800">{label}
-              {name === "cant" ? (
-                <input name="cant" type="number" step="any" required value={deltaH} onChange={(e) => setDeltaH(Number(e.target.value))} className={control} />
-              ) : (
-                <input name={name} type="number" step="any" required min={name === "adjustment" ? 0 : undefined} max={name === "adjustment" ? 5 : undefined} value={nums[name as keyof Nums]} onChange={(e) => setNums((prev) => ({ ...prev, [name]: e.target.value }))} className={control} />
-              )}
+          </Field>
+        </FormBlock>
+        <section className="rounded-lg border border-slate-200 bg-white p-3">
+          <h3 className="text-sm font-bold text-[#0047AB]">6. Phương pháp [ΔTu] ổn định</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-500">Chọn một hoặc cả hai. Cả hai thì sheet và báo cáo in đủ hai cách tính. η lấy số nhỏ hơn. Nhiệt độ khóa vẫn dùng [ΔTu] của B.0.3.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${uniformOn ? "border-[#0047AB] bg-blue-50" : "border-slate-200 bg-white"}`}>
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={uniformOn}
+                onChange={(event) => setPicks((prev) => {
+                  const uniform = event.target.checked;
+                  const irregular = prev.riseMethod !== "uniform";
+                  if (!uniform && !irregular) return prev;
+                  return { ...prev, riseMethod: uniform && irregular ? "min" : uniform ? "uniform" : "irregular" };
+                })}
+              />
+              <span><span className="font-semibold">B.0.3</span> — Ổn định đường ray mối nối thống nhất</span>
             </label>
+            <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${irregularOn ? "border-[#0047AB] bg-blue-50" : "border-slate-200 bg-white"}`}>
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={irregularOn}
+                onChange={(event) => setPicks((prev) => {
+                  const irregular = event.target.checked;
+                  const uniform = prev.riseMethod === "uniform" || prev.riseMethod === "min";
+                  if (!uniform && !irregular) return prev;
+                  return { ...prev, riseMethod: uniform && irregular ? "min" : uniform ? "uniform" : "irregular" };
+                })}
+              />
+              <span><span className="font-semibold">B.0.4</span> — Ổn định bước sóng không đều</span>
+            </label>
+          </div>
+          <input type="hidden" name="riseMethod" value={picks.riseMethod} />
+        </section>
+        <FormBlock title="7. Thông số tính">
+          {fields.map(([name, label]) => (
+            <Field key={name} label={name === "cant" ? `Siêu cao thiếu hoặc thừa Δh, khổ ${gauge.gauge} mm` : label}>
+              {name === "cant" ? (
+                <input name="cant" type="number" step="any" required value={deltaHText(gauge)} onChange={(event) => setGauge(withDeltaH(gauge, event.target.value))} className={control} />
+              ) : (
+                <input name={name} type="number" step="any" required min={name === "adjustment" ? 0 : undefined} max={name === "adjustment" ? 5 : undefined} value={nums[name as keyof Nums]} onChange={(event) => setNums((prev) => ({ ...prev, [name]: event.target.value }))} className={control} />
+              )}
+            </Field>
           ))}
+        </FormBlock>
+        {schemeWheels.length > 0 ? (
+          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-bold text-[#0047AB]">8. Sơ đồ tải đã chọn</h3>
+            <Tb15AxleDiagram title={String(scheme?.ten ?? "")} wheels={schemeWheels} />
+          </section>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <label className="flex min-w-0 max-w-3xl gap-2 text-sm text-slate-800">
+            <input type="checkbox" required checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5" />
+            Đã đối chiếu trạm khí hậu, mặt cắt, mác thép, sức cản, phụ kiện, tải bánh và ứng suất phụ.
+          </label>
+          <button type="submit" disabled={loading || failures.length > 0} className="h-10 rounded-md bg-[#0047AB] px-4 text-sm font-semibold text-white disabled:opacity-50">Tính kiểm toán</button>
         </div>
-        {(() => {
-          const scheme = data.so_do_tai?.rows.find((row) => row.id === schemeId);
-          const wheels = wheelsFromFirstAxle(scheme && Array.isArray(scheme.wheels) ? scheme.wheels : []);
-          return wheels.length > 0 ? <Tb15AxleDiagram title={String(scheme?.ten ?? "")} wheels={wheels} /> : null;
-        })()}
-        <label className="mt-4 flex gap-2 text-sm text-slate-800">
-          <input type="checkbox" required checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 self-start" />
-          Đã đối chiếu trạm khí hậu, mặt cắt, mác thép, sức cản dọc, phụ kiện, tải bánh và ứng suất phụ. Sheet này tính nền có ba lát, ngoài ghi.
-        </label>
-        <button type="submit" disabled={loading || failures.length > 0} className="mt-4 rounded bg-[#0047AB] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Tính kiểm toán</button>
       </form>
       {error && <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-900">{error}</p>}
       {sourceLines.length > 0 && (
@@ -839,6 +953,17 @@ export default function Tb15GroundCheck() {
         </div>
       )}
       {printPages && <Tb15SheetPrint pages={printPages} onClose={() => setPrintPages(null)} />}
+      {reportOpen && audit && (
+        <Tb15ReportPrint
+          input={audit.input}
+          result={audit.result}
+          parameters={audit.parameters}
+          initialProfile={reportProfile}
+          canSave={canEdit}
+          onSave={saveReport}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
     </section>
   );
 }

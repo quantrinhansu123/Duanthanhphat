@@ -54,7 +54,8 @@ assert.equal(result.riseMethod, "irregular");
 close(checkTb15Ground({ ...input, riseMethod: "uniform" }).riseLimit, 96.15745848362717);
 close(checkTb15Ground({ ...input, riseMethod: "min" }).riseLimit, Math.min(96.15745848362717, 83.7066), 1e-5);
 
-// Lock window is 4.4.3 and uses [ΔTu] = [P]/(2EαF), not B.0.4 and not the broken-gap limit.
+// Te stays inside the range rearranged from 4.4.3-3 and 4.4.3-4. Tu and Td are Te ± tolerance, not these two bounds.
+// [ΔTu] is [P]/(2EαF), not B.0.4 and not the broken-gap limit.
 close(result.candidate, (input.maxRailTemperature + input.minRailTemperature + result.dropStrength - result.riseUniform) / 2);
 close(result.lockMin, input.maxRailTemperature - result.riseUniform + input.lockTolerance);
 close(result.lockMax, input.minRailTemperature + result.dropStrength - input.lockTolerance);

@@ -5,8 +5,21 @@ export type GroundCheckResult = ReturnType<typeof checkTb15Ground>;
 /** Một mảnh trong vế «thay số». Có source thì người dùng đưa chuột vào để xem nguồn. */
 export type FormulaPiece = { text: string; source?: string };
 
+/** Công thức viết thành hàng hoặc phân số, khi một dòng thẳng khó đọc. */
+export type FormulaNode =
+  | { kind: "text"; text: string; source?: string }
+  | { kind: "row"; items: FormulaNode[] }
+  | { kind: "frac"; num: FormulaNode[]; den: FormulaNode[] };
+
 /** Dạng T = X + Y = 10 + 10 = 20. note là một câu nói phép đó làm gì và đơn vị. */
-export type FormulaLine = { symbols: string; values: FormulaPiece[]; result: string; note?: string };
+export type FormulaLine = {
+  symbols: string;
+  values: FormulaPiece[];
+  result: string;
+  note?: string;
+  /** symbol là vế ký hiệu, data là vế thay số. Cả hai viết thành phân số. */
+  visual?: { symbol: FormulaNode; data: FormulaNode };
+};
 
 export type Step10Origin = {
   climate?: string;
@@ -51,6 +64,8 @@ export type Step10Sheet = {
     /** Pn = Y·η và Pμ = Y·μ của từng trục lấy lực, song song với từng dòng mặt cắt. */
     forces?: { axle: string; pn: string; pmu: string; sumPn: string; sumPmu: string }[][];
   };
+  /** Sơ đồ tải đã chọn, vẽ ở bước nội lực. */
+  diagram?: { title: string; wheels: { position: number; load: number }[] };
 };
 
 function num(value: number, digits = 2) {
@@ -77,6 +92,43 @@ function piece(text: string, source?: string): FormulaPiece {
 
 function equation(symbols: string, values: FormulaPiece[], result: string, note?: string): FormulaLine {
   return note ? { symbols, values, result, note } : { symbols, values, result };
+}
+
+function stacked(
+  symbols: string,
+  values: FormulaPiece[],
+  result: string,
+  symbol: FormulaNode,
+  data: FormulaNode,
+  note?: string,
+): FormulaLine {
+  return { ...equation(symbols, values, result, note), visual: { symbol, data } };
+}
+
+function term(text: string, source?: string): FormulaNode {
+  return source ? { kind: "text", text, source } : { kind: "text", text };
+}
+
+function row(...items: FormulaNode[]): FormulaNode {
+  return { kind: "row", items };
+}
+
+function frac(num: FormulaNode[], den: FormulaNode[]): FormulaNode {
+  return { kind: "frac", num, den };
+}
+
+function plus(nodes: FormulaNode[]): FormulaNode[] {
+  return nodes.flatMap((node, index) => (index === 0 ? [node] : [term(" + "), node]));
+}
+
+/** exp(−z) = e^(−z). Tách riêng để rê chuột vào đúng ký hiệu này. */
+function expPiece(z: number): FormulaPiece {
+  const shown = num(z, 6);
+  const decay = Math.exp(-z);
+  return piece(
+    `exp(−${shown})`,
+    `exp(−z) = e^(−z). e là cơ số logarit tự nhiên. z = k · khoảng cách dọc ray (mm) = ${shown}. e^(−${shown}) = ${num(decay, 6)}. z = 0 thì e^0 = 1.`,
+  );
 }
 
 function yearMonths(values: number[] | undefined) {
@@ -118,10 +170,14 @@ function sectionLines(
         piece(num(term.distanceMm, 1), "khoảng cách vừa tính, mm"),
       ], num(term.z, 6), "Đổi khoảng cách ra số không thứ nguyên z."),
       equation("η = exp(−z) · (cos z + sin z)", [
-        piece(`exp(−${num(term.z, 6)}) · (cos ${num(term.z, 6)} + sin ${num(term.z, 6)})`, "z vừa tính"),
+        expPiece(term.z),
+        piece(" · "),
+        piece(`(cos ${num(term.z, 6)} + sin ${num(term.z, 6)})`, "cos và sin của z, đơn vị radian"),
       ], num(term.eta, 6), "Hệ số lún η của trục lấy lực này."),
       equation("μ = exp(−z) · (cos z − sin z)", [
-        piece(`exp(−${num(term.z, 6)}) · (cos ${num(term.z, 6)} − sin ${num(term.z, 6)})`, "z vừa tính"),
+        expPiece(term.z),
+        piece(" · "),
+        piece(`(cos ${num(term.z, 6)} − sin ${num(term.z, 6)})`, "cos và sin của z, đơn vị radian"),
       ], num(term.mu, 6), "Hệ số mô men μ của trục lấy lực này."),
       equation("Pn = Y · η", [
         piece(num(term.load * 1000, 1), `${scheme}: Y = ${num(term.load)} kN, đổi sang N`),
@@ -169,22 +225,97 @@ function sectionLines(
   return lines;
 }
 
-function waveLines(wave: IrregularWave, irregular: IrregularInput, rail: string, ballast: string, fastener: string): FormulaLine[] {
+function phiLine(wave: IrregularWave, rail: string, scan: string): FormulaLine {
+  const shorter = wave.l < wave.l0;
+  if (wave.l === wave.l0) return equation("φ = 1", [piece("1", `l = l₀ = ${num(wave.l, 1)} cm`)], "1", scan);
+  const l0Tip = `${rail}: l₀, cm`;
+  const lTip = "bước sóng thắng, cm";
+  const symbols = shorter
+    ? "φ = 2 · l₀ · l / (π · (l₀² − l²)) · sin(π · l / l₀)"
+    : "φ = 2 · l₀² / (π · (l² − l₀²)) · sin(π · l₀ / l)";
+  const head = shorter
+    ? frac(
+      [term("2 · l₀ · l")],
+      [term("π · (l₀² − l²)")],
+    )
+    : frac(
+      [term("2 · l₀²")],
+      [term("π · (l² − l₀²)")],
+    );
+  const angle = shorter
+    ? frac([term("π · l")], [term("l₀")])
+    : frac([term("π · l₀")], [term("l")]);
+  const headData = shorter
+    ? frac(
+      [term("2 · "), term(num(wave.l0, 1), l0Tip), term(" · "), term(num(wave.l, 1), lTip)],
+      [term("π · ("), term(`${num(wave.l0, 1)}²`, "l₀²"), term(" − "), term(`${num(wave.l, 1)}²`, "l²"), term(")")],
+    )
+    : frac(
+      [term("2 · "), term(`${num(wave.l0, 1)}²`, l0Tip)],
+      [term("π · ("), term(`${num(wave.l, 1)}²`, "l²"), term(" − "), term(`${num(wave.l0, 1)}²`, "l₀²"), term(")")],
+    );
+  const angleData = shorter
+    ? frac([term("π · "), term(num(wave.l, 1), lTip)], [term(num(wave.l0, 1), l0Tip)])
+    : frac([term("π · "), term(num(wave.l0, 1), l0Tip)], [term(num(wave.l, 1), lTip)]);
+  return stacked(
+    symbols,
+    [
+      piece(num(wave.l0, 1), l0Tip),
+      piece(" , l = "),
+      piece(num(wave.l, 1), lTip),
+    ],
+    num(wave.phi, 6),
+    row(term("φ = "), head, term(" · sin "), angle),
+    row(headData, term(" · sin "), angleData),
+    scan,
+  );
+}
+
+function pressureLine(wave: IrregularWave, radius: number): FormulaLine {
+  const curved = radius > 0;
+  const denSymbol = curved
+    ? [term("f + l · i₀ · η + "), frac([term("l²")], [term("100 · π² · R")])]
+    : [term("f + l · i₀ · η")];
+  const denData = [
+    term(num(wave.f, 2), "f, cm"),
+    term(" + "),
+    term(num(wave.l, 1), "l, cm"),
+    term(" · "),
+    term(num(wave.i0, 6), "i₀"),
+    term(" · "),
+    term(num(wave.eta, 6), "η"),
+    ...(curved
+      ? [term(" + "), frac(
+        [term(`${num(wave.l, 1)}²`, "l thắng, cm")],
+        [term("100 · π² · "), term(num(radius, 1), "bán kính cong R, m")],
+      )]
+      : []),
+  ];
+  return stacked(
+    "P = (τI + τQM) / (f + l · i₀ · η + l² / (100 · π² · R))",
+    [
+      piece(num(wave.tauI, 1), "τI, N"),
+      piece(" + "),
+      piece(num(wave.tauQm, 1), "τQM, N"),
+      piece(") / "),
+      piece(num(wave.denominator, 6), "mẫu số vừa tính"),
+    ],
+    `${num(wave.pressure, 1)} N`,
+    row(term("P = "), frac([term("τI + τQM")], denSymbol)),
+    frac([
+      term(num(wave.tauI, 1), "τI, N"),
+      term(" + "),
+      term(num(wave.tauQm, 1), "τQM, N"),
+    ], denData),
+    "P tại bước sóng thắng. Đây là Pmin của phép quét.",
+  );
+}
+
+function waveLines(wave: IrregularWave, irregular: IrregularInput, rail: string, ballast: string, fastener: string, radius: number): FormulaLine[] {
   const scan = "Pmin là P nhỏ nhất khi l chạy từ 100 đến 1.500 cm, bước 5 cm. Chỉ viết bước sóng thắng.";
   const shorter = wave.l < wave.l0;
   const equal = wave.l === wave.l0;
-  const phi = equal
-    ? equation("φ = 1", [piece("1", `l = l₀ = ${num(wave.l, 1)} cm`)], "1", scan)
-    : equation(
-      shorter ? "φ = 2 · l₀ · l / (π · (l₀² − l²)) · sin(π · l / l₀)" : "φ = 2 · l₀² / (π · (l² − l₀²)) · sin(π · l₀ / l)",
-      [
-        piece(num(wave.l0, 1), `${rail}: l₀, cm`),
-        piece(" , l = "),
-        piece(num(wave.l, 1), "bước sóng thắng, cm"),
-      ],
-      num(wave.phi, 6),
-      scan,
-    );
+  const phi = phiLine(wave, rail, scan);
   const eta = equal
     ? equation("η = 1", [piece("1", "l = l₀")], "1", "Hệ số η khi bước sóng bằng l₀.")
     : equation(
@@ -265,17 +396,11 @@ function waveLines(wave: IrregularWave, irregular: IrregularInput, rail: string,
       piece(" + "),
       piece(num(wave.curve, 6), "độ cong tuyến tại l này, cm. Đường thẳng thì bằng 0"),
     ], num(wave.denominator, 6), "Mẫu số của lực nén P, cm."),
-    equation("P = (τI + τQM) / mẫu số", [
-      piece(num(wave.tauI, 1), "τI, N"),
-      piece(" + "),
-      piece(num(wave.tauQm, 1), "τQM, N"),
-      piece(") / "),
-      piece(num(wave.denominator, 6), "mẫu số vừa tính"),
-    ], `${num(wave.pressure, 1)} N`, "P tại bước sóng thắng. Đây là Pmin của phép quét."),
+    pressureLine(wave, radius),
   ];
 }
 
-function uniformChain(input: GroundCheckInput) {
+export function uniformChain(input: GroundCheckInput) {
   const f = 0.2;
   const plastic = 0.83;
   const elastic = 0.17;
@@ -324,9 +449,6 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
   const thermalStress = input.steelModulus * input.expansion * dropActual;
   const totalStress = result.baseStress + thermalStress + input.additionalStress + input.brakingStress;
   const gapActual = result.gap ?? input.steelModulus * input.area * (input.expansion * dropActual) ** 2 / input.resistance;
-  const compression = 2 * input.steelModulus * input.area * input.expansion * riseActual;
-  const useRatio = riseActual / result.riseLimit;
-  const forceRatio = compression / result.allowedForce;
   const chain = uniformChain(input);
   const from = origins(origin);
   const governing = result.sections.reduce((best, section) => section.moment > best.moment ? section : best);
@@ -335,7 +457,6 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
   const spacingMm = input.spacing * 1000;
   const passedStrength = totalStress <= result.stressLimit;
   const passedGap = gapActual <= input.gapLimit;
-  const passedRise = riseActual <= result.riseLimit;
   const lockRise = result.riseUniform;
 
   const moment: WorkedItem = item({
@@ -418,10 +539,10 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
       equation("σđế = f · Md / Wđế", [
         piece(num(input.lateralFactor), `${from.factor}: hệ số lực ngang f`),
         piece(" · "),
-        piece(num(result.dynamicMoment, 1), "Md vừa tính, đổi ra N·mm"),
+        piece(`${num(result.dynamicMoment / 1e6)} kN·m`, "Md của dòng Mô men uốn động ở trên"),
         piece(" / "),
         piece(num(input.baseModulus, 1), `${from.rail}: mô đun chống uốn đáy Wđế, mm³`),
-      ], `${num(result.baseStress)} MPa`, "Nhân hệ số lực ngang với Md rồi chia cho mô đun chống uốn đáy."),
+      ], `${num(result.baseStress)} MPa`, "Lấy Md của dòng trên, nhân với hệ số lực ngang rồi chia cho mô đun chống uốn đáy."),
     ],
   });
 
@@ -441,7 +562,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
     label: "Biên độ giảm nhiệt cho phép theo cường độ [ΔTd]",
     display: `${temp(result.dropStrength)} °C`,
     steps: [
-      equation("[ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", [
+      stacked("[ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", [
         piece("("),
         piece(num(result.stressLimit, 2), "[σ] lấy từ mác thép đã chọn"),
         piece(" − "),
@@ -455,7 +576,25 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" · "),
         piece(num(input.expansion, 8), `${from.rail}: hệ số giãn nở α`),
         piece(")"),
-      ], `${temp(result.dropStrength)} °C`, "Ra biên độ giảm nhiệt cho phép theo cường độ, °C. Bài khóa đường lấy số này làm [ΔTd]."),
+      ], `${temp(result.dropStrength)} °C`,
+      row(term("[ΔTd] = "), frac([term("[σ] − σđế − σf − σz")], [term("E · α")])),
+      frac(
+        [
+          term(num(result.stressLimit, 2), "[σ] lấy từ mác thép đã chọn"),
+          term(" − "),
+          term(num(result.baseStress), "σđế vừa tính từ f·Md / Wđế"),
+          term(" − "),
+          term(num(input.additionalStress), "Ô Ứng suất kéo phụ σf trên form"),
+          term(" − "),
+          term(num(input.brakingStress), "Ô Ứng suất kéo/hãm σz trên form"),
+        ],
+        [
+          term(num(input.steelModulus, 1), `${from.rail}: mô đun đàn hồi E`),
+          term(" · "),
+          term(num(input.expansion, 8), `${from.rail}: hệ số giãn nở α`),
+        ],
+      ),
+      "Ra biên độ giảm nhiệt cho phép theo cường độ, °C. Bài khóa đường lấy số này làm [ΔTd]."),
     ],
   });
 
@@ -469,11 +608,13 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" + "),
         piece(temp(input.lockTolerance), "Ô Biên độ khóa"),
       ], `${temp(te + input.lockTolerance)} °C`, "Cộng Te với biên độ khóa ra nhiệt độ ray cao nhất dùng để kiểm cường độ."),
-      equation("ΔTd,max = Tu − Tmin", [
-        piece(temp(te + input.lockTolerance), "Tu vừa tính"),
+      equation("ΔTd,max = Tu − Tmin ≤ [ΔTd]", [
+        piece(temp(te + input.lockTolerance), "Tu = Te + biên độ, điều 4.4.3-1"),
         piece(" − "),
         piece(temp(input.minRailTemperature), `${from.climate}: Tmin ray bằng trung bình Tmin không khí của 12 tháng`),
-      ], `${temp(dropActual)} °C`, "Trừ Tmin ra biên độ giảm nhiệt thực tế."),
+        piece(" ≤ "),
+        piece(temp(result.dropStrength), "[ΔTd] của bài cường độ"),
+      ], `${dropActual <= result.dropStrength ? "ĐẠT" : "KHÔNG ĐẠT"} — ${temp(dropActual)} °C ≤ ${temp(result.dropStrength)} °C`, "Biên độ giảm nhiệt lớn nhất theo 4.4.3-4."),
       equation("σt = E · α · ΔTd,max", [
         piece(num(input.steelModulus, 1), `${from.rail}: mô đun đàn hồi E`),
         piece(" · "),
@@ -496,7 +637,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
 
   const uniformRise: WorkedItem = item({
     id: "rise-b03",
-    label: "[ΔTu] = [P] / (2 · E · α · F)",
+      label: "B.0.3 — Ổn định đường ray mối nối thống nhất",
     display: `${temp(result.riseUniform)} °C`,
     steps: [
       equation("E (N/cm²) = E (MPa) · 100", [
@@ -519,40 +660,40 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" × "),
         piece("2,103×10⁻⁶", "Độ cong ban đầu, hằng số B.0.3"),
       ], num(chain.t, 12), "Độ lệch đàn hồi ban đầu t, cm⁻¹."),
-      equation(input.radius === 0 ? "độ cong đường = 0" : "độ cong đường = 1 / (100 · R)", [
+      equation(input.radius === 0 ? "1/R = 0" : "1/R = 1 / (100 · R)", [
         piece(input.radius === 0 ? "0" : num(input.radius, 1), input.radius === 0 ? "Đường thẳng, R = 0" : "Ô bán kính cong R, m"),
       ], num(chain.lineCurvature, 12), "Độ cong của tuyến, cm⁻¹. Đường thẳng thì bằng 0."),
-      equation("độ cong = độ cong đường + 8 × 0,83 × 2,103×10⁻⁶", [
-        piece(num(chain.lineCurvature, 12), "độ cong đường vừa tính"),
+      equation("1/R′ = 1/R + 8 × 0,83 × 2,103×10⁻⁶", [
+        piece(num(chain.lineCurvature, 12), "1/R vừa tính"),
         piece(" + 8 × 0,83 × 2,103×10⁻⁶"),
       ], num(chain.curvature, 12), "Cộng độ cong dẻo ban đầu. Đơn vị cm⁻¹."),
-      equation("độ cứng = 2 · E · Iy · π²", [
+      equation("A = 2 · E · Iy · π²", [
         piece("2 · "),
         piece(num(chain.modulusCm, 1), "E vừa đổi, N/cm²"),
         piece(" · "),
         piece(num(chain.inertiaCm), "Iy vừa đổi, cm⁴"),
         piece(" · π²"),
       ], `${num(chain.rigidity, 1)} N·cm²`, "Độ cứng chống uốn của hai ray."),
-      equation("số hạng cong = 4 · độ cong / π³", [
+      equation("4/(π³·R′) = 4 · (1/R′) / π³", [
         piece("4 · "),
-        piece(num(chain.curvature, 12), "độ cong vừa tính"),
+        piece(num(chain.curvature, 12), "1/R′ vừa tính"),
         piece(" / π³"),
-      ], num(chain.curvatureTerm, 12), "Đưa độ cong về số hạng trong công thức lực tới hạn."),
-      equation("ω = độ cứng · (t + số hạng cong)", [
-        piece(num(chain.rigidity, 1), "độ cứng vừa tính"),
+      ], num(chain.curvatureTerm, 12), "Đưa 1/R′ vào số hạng của lực tới hạn."),
+      equation("ω = A · (t + 4/(π³·R′))", [
+        piece(num(chain.rigidity, 1), "A vừa tính"),
         piece(" · ("),
         piece(num(chain.t, 12), "t vừa tính"),
         piece(" + "),
-        piece(num(chain.curvatureTerm, 12), "số hạng cong vừa tính"),
+        piece(num(chain.curvatureTerm, 12), "4/(π³·R′) vừa tính"),
         piece(")"),
       ], num(chain.omega, 6), "Hệ số ω của B.0.3."),
-      equation("số hạng đá balast = 4 · Q / π³", [
+      equation("4·Q/π³ = 4 · Q / π³", [
         piece("4 · "),
         piece(num(chain.ballast), "Q vừa đổi, N/cm"),
         piece(" / π³"),
       ], num(chain.ballastTerm, 6), "Phần sức cản ngang của nền, N/cm."),
-      equation("mẫu số = số hạng đá balast − ω · t / f", [
-        piece(num(chain.ballastTerm, 6), "số hạng đá balast"),
+      equation("b = 4·Q/π³ − ω · t / f", [
+        piece(num(chain.ballastTerm, 6), "4·Q/π³ vừa tính"),
         piece(" − "),
         piece(num(chain.omega, 6), "ω"),
         piece(" · "),
@@ -560,46 +701,110 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" / "),
         piece(num(chain.f, 1), "f, cm"),
       ], num(chain.denominator, 6), "Mẫu số của nửa bước sóng. Phải dương."),
-      equation("trong căn = ω² + mẫu số · f · độ cứng", [
+      equation("ω² + b·f·A", [
         piece(`${num(chain.omega, 6)}²`, "ω vừa tính"),
         piece(" + "),
-        piece(num(chain.denominator, 6), "mẫu số"),
+        piece(num(chain.denominator, 6), "b vừa tính"),
         piece(" · "),
         piece(num(chain.f, 1), "f"),
         piece(" · "),
-        piece(num(chain.rigidity, 1), "độ cứng"),
+        piece(num(chain.rigidity, 1), "A vừa tính"),
       ], num(chain.radical, 1), "Biểu thức trong căn của l²."),
-      equation("l² = (ω + √(trong căn)) / mẫu số", [
+      stacked("l² = (ω + √(ω² + b·f·A)) / b", [
         piece(num(chain.omega, 6), "ω"),
         piece(" + √"),
-        piece(num(chain.radical, 1), "trong căn vừa tính"),
+        piece(num(chain.radical, 1), "ω² + b·f·A vừa tính"),
         piece(") / "),
-        piece(num(chain.denominator, 6), "mẫu số"),
-      ], `${num(chain.halfWaveSquared, 1)} cm²`, "Bình phương nửa bước sóng, cm²."),
+        piece(num(chain.denominator, 6), "b vừa tính"),
+      ], `${num(chain.halfWaveSquared, 1)} cm²`,
+      row(term("l² = "), frac([term("ω + √(ω² + b·f·A)")], [term("b")])),
+      frac(
+        [
+          term(num(chain.omega, 6), "ω"),
+          term(" + √"),
+          term(num(chain.radical, 1), "ω² + b·f·A vừa tính"),
+        ],
+        [term(num(chain.denominator, 6), "b vừa tính")],
+      ),
+      "Bình phương nửa bước sóng, cm²."),
       equation("f₀ = t · l²", [
         piece(num(chain.t, 12), "t"),
         piece(" · "),
         piece(num(chain.halfWaveSquared, 1), "l² vừa tính"),
       ], `${num(chain.foe, 6)} cm`, "Độ võng tương đương f₀, cm."),
-      equation("Pw = (độ cứng · (f + f₀) / l² + số hạng đá balast · l²) / (f + f₀ + số hạng cong · l²)", [
-        piece(num(chain.rigidity, 1), "độ cứng"),
-        piece(", f "),
-        piece(num(chain.f, 1), "f, cm"),
-        piece(", f₀ "),
-        piece(num(chain.foe, 6), "f₀ vừa tính"),
-        piece(", l² "),
-        piece(num(chain.halfWaveSquared, 1), "l²"),
-        piece(", đá balast "),
-        piece(num(chain.ballastTerm, 6), "số hạng đá balast"),
-        piece(", số hạng cong "),
-        piece(num(chain.curvatureTerm, 12), "số hạng cong"),
-      ], `${num(result.criticalForce, 1)} N`, "Lực nén tới hạn hai ray Pw, N."),
+      {
+        ...equation("Pw = (2·β·E·Iy·π²·(f + f₀) / l² + 4·Q·l² / π³) / (f + f₀ + 4·l² / (π³·R′))", [
+          piece(num(result.criticalForce, 1), "Pw, N"),
+        ], `${num(result.criticalForce, 1)} N`, "Lực nén tới hạn hai ray Pw theo B.0.3-4, N."),
+        visual: {
+          symbol: row(
+            term("Pw = "),
+            frac(
+              [
+                term("2βEIyπ² · "),
+                frac([term("f + f₀")], [term("l²")]),
+                term(" + "),
+                frac([term("4")], [term("π³")]),
+                term("Ql²"),
+              ],
+              [
+                term("f + f₀ + "),
+                frac([term("4l²")], [term("π³R′")]),
+              ],
+            ),
+          ),
+          data: frac(
+            [
+              term("2 · "),
+              term("1", "β hệ số độ cứng khung của B.0.3, lấy bằng 1"),
+              term(" · "),
+              term(num(chain.modulusCm, 1), "E vừa đổi, N/cm²"),
+              term(" · "),
+              term(num(chain.inertiaCm), "Iy vừa đổi, cm⁴"),
+              term(" · π² · "),
+              frac(
+                [
+                  term(num(chain.f, 1), "f, cm"),
+                  term(" + "),
+                  term(num(chain.foe, 6), "f₀ vừa tính, cm"),
+                ],
+                [term(num(chain.halfWaveSquared, 1), "l² vừa tính, cm²")],
+              ),
+              term(" + "),
+              frac(
+                [term("4")],
+                [term("π³")],
+              ),
+              term(" · "),
+              term(num(chain.ballast), "Q vừa đổi, N/cm"),
+              term(" · "),
+              term(num(chain.halfWaveSquared, 1), "l², cm²"),
+            ],
+            [
+              term(num(chain.f, 1), "f, cm"),
+              term(" + "),
+              term(num(chain.foe, 6), "f₀, cm"),
+              term(" + "),
+              frac(
+                [
+                  term("4 · "),
+                  term(num(chain.halfWaveSquared, 1), "l², cm²"),
+                ],
+                [
+                  term("π³ · "),
+                  term(num(1 / chain.curvature, 1), "R′ = 1 / (1/R′), cm"),
+                ],
+              ),
+            ],
+          ),
+        },
+      },
       equation("[P] = Pw / K", [
         piece(num(result.criticalForce / 1000), "Pw vừa tính, đổi ra kN"),
         piece(" / "),
         piece(num(input.safety), `${from.rail}: hệ số an toàn K`),
       ], `${num(result.allowedForce / 1000)} kN`, "Chia Pw cho K ra lực nén cho phép, kN."),
-      equation("[ΔTu] = [P] / (2 · E · α · F)", [
+      stacked("[ΔTu] = [P] / (2 · E · α · F)", [
         piece(num(result.allowedForce, 1), "[P] vừa tính, N"),
         piece(" / (2 · "),
         piece(num(input.steelModulus, 1), `${from.rail}: E, N/mm²`),
@@ -608,26 +813,39 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" · "),
         piece(num(input.area, 1), `${from.rail}: diện tích một ray F`),
         piece(")"),
-      ], `${temp(result.riseUniform)} °C`, "Đây là [ΔTu] đưa vào bài tính nhiệt độ khóa. B.0.4 không thay số này."),
+      ], `${temp(result.riseUniform)} °C`,
+      row(term("[ΔTu] = "), frac([term("[P]")], [term("2 · E · α · F")])),
+      frac(
+        [term(num(result.allowedForce, 1), "[P] vừa tính, N")],
+        [
+          term("2 · "),
+          term(num(input.steelModulus, 1), `${from.rail}: E, N/mm²`),
+          term(" · "),
+          term(num(input.expansion, 8), `${from.rail}: hệ số giãn nở α`),
+          term(" · "),
+          term(num(input.area, 1), `${from.rail}: diện tích một ray F`),
+        ],
+      ),
+      "Đây là [ΔTu] đưa vào bài tính nhiệt độ khóa. B.0.4 không thay số này."),
     ],
   });
 
   const irregularRiseItem: WorkedItem = result.riseIrregular === null || result.irregularMinP === null || !input.irregular
     ? item({
       id: "rise-b04",
-      label: "[ΔTu] theo B.0.4",
-      display: "Không dùng. Phương pháp đang chọn là B.0.3.",
+      label: "B.0.4 — Ổn định bước sóng không đều",
+      display: "Không dùng. Phương pháp đang chọn là B.0.3 — Ổn định đường ray mối nối thống nhất.",
       formula: "Chỉ tính khi phương pháp đang chọn có B.0.4.",
-      lines: ["Ô phương pháp đang là bước sóng đều."],
+      lines: ["Ô phương pháp đang là B.0.3 — Ổn định đường ray mối nối thống nhất."],
       conclusion: "Không có số B.0.4 trong lần tính này.",
     })
     : item({
       id: "rise-b04",
-      label: "[ΔTu] theo B.0.4",
+      label: "B.0.4 — Ổn định bước sóng không đều",
       display: `${temp(result.riseIrregular)} °C`,
       steps: [
-        ...(result.irregularWave ? waveLines(result.irregularWave, input.irregular, from.rail, from.ballast, from.fastener) : []),
-        equation("ΔT = (Pmin / 2 − ΔP) / (E · α · F)", [
+        ...(result.irregularWave ? waveLines(result.irregularWave, input.irregular, from.rail, from.ballast, from.fastener, input.radius) : []),
+        stacked("ΔT = (Pmin / 2 − ΔP) / (E · α · F)", [
           piece(`(${num(result.irregularMinP, 1)}`, `Pmin của phép quét B.0.4, N, tại l = ${num(result.irregularHalfWave ?? 0, 1)} cm. q₀, B, Z, C, N lấy từ ${from.ballast}. H và μ lấy từ ${from.fastener}`),
           piece(" / 2 − "),
           piece(num(input.irregular.dpKn * 1000, 1), `${from.rail}: ΔP của B.0.4-3, đổi kN sang N`),
@@ -638,7 +856,32 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
           piece(" · "),
           piece(num(input.area, 1), `${from.rail}: diện tích F`),
           piece(")"),
-        ], `${temp((result.irregularMinP / 2 - input.irregular.dpKn * 1000) / (input.steelModulus * input.expansion * input.area))} °C`, "Ra ΔT của B.0.4, °C. Số này không đưa vào bài khóa đường."),
+        ], `${temp((result.irregularMinP / 2 - input.irregular.dpKn * 1000) / (input.steelModulus * input.expansion * input.area))} °C`,
+        row(
+          term("ΔT = "),
+          frac(
+            [frac([term("Pmin")], [term("2")]), term(" − ΔP")],
+            [term("E · α · F")],
+          ),
+        ),
+        frac(
+          [
+            frac(
+              [term(num(result.irregularMinP, 1), `Pmin của phép quét B.0.4, N, tại l = ${num(result.irregularHalfWave ?? 0, 1)} cm`)],
+              [term("2")],
+            ),
+            term(" − "),
+            term(num(input.irregular.dpKn * 1000, 1), `${from.rail}: ΔP của B.0.4-3, đổi kN sang N`),
+          ],
+          [
+            term(num(input.steelModulus, 1), `${from.rail}: E`),
+            term(" · "),
+            term(num(input.expansion, 8), `${from.rail}: α`),
+            term(" · "),
+            term(num(input.area, 1), `${from.rail}: diện tích F`),
+          ],
+        ),
+        "Ra ΔT của B.0.4, °C. Số này không đưa vào bài khóa đường."),
         input.radius === 0 || input.radius >= 2000
           ? equation("[ΔTu] = ΔT − 8", [
             piece(temp((result.irregularMinP / 2 - input.irregular.dpKn * 1000) / (input.steelModulus * input.expansion * input.area)), "ΔT vừa tính"),
@@ -650,76 +893,6 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
           ], `${temp(result.riseIrregular ?? 0)} °C`, "Giữ ΔT vì bán kính cong nhỏ hơn 2.000 m. Không đưa số này vào bài khóa đường."),
       ],
     });
-
-  const compressionItem: WorkedItem = item({
-    id: "pt",
-    label: "Lực nén nhiệt hai ray Pt",
-    display: `${num(compression / 1000)} kN`,
-    steps: [
-      equation("ΔTu,max = Tmax − Te + biên độ", [
-        piece(temp(input.maxRailTemperature), `${from.climate}: Tmax ray bằng trung bình Tmax không khí của 12 tháng cộng 20 °C`),
-        piece(" − "),
-        piece(temp(te), inside ? "Te của bài khóa đường, nằm trong khoảng" : "Te tính thử của bài khóa đường, đang nằm ngoài khoảng"),
-        piece(" + "),
-        piece(temp(input.lockTolerance), "Ô Biên độ khóa"),
-      ], `${temp(riseActual)} °C`, "Ra biên độ tăng nhiệt thực tế tại Te, °C."),
-      equation("Pt = 2 · E · F · α · ΔTu,max", [
-        piece("2 · "),
-        piece(num(input.steelModulus, 1), `${from.rail}: E`),
-        piece(" · "),
-        piece(num(input.area, 1), `${from.rail}: diện tích F`),
-        piece(" · "),
-        piece(num(input.expansion, 8), `${from.rail}: α`),
-        piece(" · "),
-        piece(temp(riseActual), "ΔTu,max vừa tính"),
-      ], `${num(compression, 1)} N = ${num(compression / 1000)} kN`),
-    ],
-  });
-
-  const ratioItem: WorkedItem = item({
-    id: "eta",
-    label: "Hệ số sử dụng ổn định η",
-    display: `${passedRise && inside ? "ĐẠT" : "KHÔNG ĐẠT"} — η = ${num(useRatio)} theo [ΔTu] đã chọn`,
-    steps: [
-      equation("η = ΔTu,max / [ΔTu]", [
-        piece(temp(riseActual), "ΔTu,max vừa tính tại Te"),
-        piece(" / "),
-        piece(temp(result.riseLimit), "Biên độ của phương pháp đang chọn trên form. Bài khóa đường vẫn dùng [P]/(2·E·α·F)"),
-      ], num(useRatio), "Chia biên độ thực tế cho biên độ của phương pháp trên form."),
-      equation("Pt / [P] =", [
-        piece(num(compression / 1000), "Pt vừa tính, kN"),
-        piece(" / "),
-        piece(num(result.allowedForce / 1000), "[P] của B.0.3. Chỉ khống chế khi phương pháp đang chọn là B.0.3 và không có lực nén dọc bổ sung"),
-      ], num(forceRatio)),
-    ],
-    lines: [inside && passedRise ? "η ≤ 1 và Te nằm trong khoảng." : "Chưa đồng thời thỏa η ≤ 1 và Te nằm trong khoảng."],
-  });
-
-  const dropGap: WorkedItem = item({
-    id: "drop-gap",
-    label: "Giảm nhiệt cho phép theo khe đứt [ΔT khe]",
-    display: `${temp(result.dropGap)} °C`,
-    steps: [
-      equation("λ · r / (E · F)", [
-        piece(num(input.gapLimit, 1), "Ô Giới hạn khe đứt λ, mm"),
-        piece(" · "),
-        piece(num(input.resistance), `${from.track}: sức cản dọc r. Đơn vị kN/(m·ray) dùng bằng N/mm`),
-        piece(" / ("),
-        piece(num(input.steelModulus, 1), `${from.rail}: E`),
-        piece(" · "),
-        piece(num(input.area, 1), `${from.rail}: diện tích F`),
-        piece(")"),
-      ], num(input.gapLimit * input.resistance / (input.steelModulus * input.area), 8), "Thương trong dấu căn. Đơn vị không thứ nguyên khi r lấy bằng N/mm."),
-      equation("√(λ · r / (E · F))", [
-        piece(num(input.gapLimit * input.resistance / (input.steelModulus * input.area), 8), "thương vừa tính"),
-      ], num(Math.sqrt(input.gapLimit * input.resistance / (input.steelModulus * input.area)), 8), "Lấy căn bậc hai của thương vừa có."),
-      equation("[ΔT khe] = √(λ · r / (E · F)) / α", [
-        piece(num(Math.sqrt(input.gapLimit * input.resistance / (input.steelModulus * input.area)), 8), "căn vừa tính"),
-        piece(" / "),
-        piece(num(input.expansion, 8), `${from.rail}: hệ số giãn nở α, 1/°C`),
-      ], `${temp(result.dropGap)} °C`, "Chia căn cho α ra biên độ giảm nhiệt theo khe, °C. Số này không siết cửa sổ khóa."),
-    ],
-  });
 
   const gapItem: WorkedItem = item({
     id: "gap",
@@ -734,7 +907,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
       equation("(α · ΔTd,max)²", [
         piece(num(input.expansion * dropActual, 8), "tích vừa tính"),
       ], num((input.expansion * dropActual) ** 2, 8), "Bình phương tích vừa có."),
-      equation("λ = E · F · (α · ΔTd,max)² / r", [
+      stacked("λ = E · F · (α · ΔTd,max)² / r", [
         piece(num(input.steelModulus, 1), `${from.rail}: E`),
         piece(" · "),
         piece(num(input.area, 1), `${from.rail}: diện tích F`),
@@ -742,19 +915,35 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(num((input.expansion * dropActual) ** 2, 8), "bình phương vừa tính"),
         piece(" / "),
         piece(num(input.resistance), `${from.track}: sức cản dọc r, dùng bằng N/mm`),
-      ], `${passedGap ? "ĐẠT" : "KHÔNG ĐẠT"} — ${num(gapActual)} mm so với giới hạn ${num(input.gapLimit, 1)} mm`, "Ra khe đứt tính toán, mm, rồi so với giới hạn đã nhập."),
+      ], `${passedGap ? "ĐẠT" : "KHÔNG ĐẠT"} — ${num(gapActual)} mm so với giới hạn ${num(input.gapLimit, 1)} mm`,
+      row(term("λ = "), frac([term("E · F · (α · ΔTd,max)²")], [term("r")])),
+      frac(
+        [
+          term(num(input.steelModulus, 1), `${from.rail}: E`),
+          term(" · "),
+          term(num(input.area, 1), `${from.rail}: diện tích F`),
+          term(" · "),
+          term(num((input.expansion * dropActual) ** 2, 8), "bình phương vừa tính"),
+        ],
+        [term(num(input.resistance), `${from.track}: sức cản dọc r, dùng bằng N/mm`)],
+      ),
+      "Ra khe đứt tính toán, mm, rồi so với giới hạn đã nhập."),
     ],
     lines: inside ? undefined : ["Tâm khóa tính thử nằm ngoài khoảng khóa. Khe đứt vẫn tính theo ΔTd,max của tâm khóa đó."],
   });
 
+  const upperLock = te + input.lockTolerance;
+  const lowerLock = te - input.lockTolerance;
+  const passedRiseLock = riseActual <= lockRise;
+  const passedDropLock = dropActual <= result.dropStrength;
   const lockItem: WorkedItem = item({
     id: "lock",
     label: "Nhiệt độ khóa Te",
-    display: inside
-      ? `ĐẠT — ${temp(te)} °C, khoảng ${temp(result.lockMin)} đến ${temp(result.lockMax)} °C`
-      : `KHÔNG ĐẠT — tâm thử ${temp(result.candidate)} °C nằm ngoài ${temp(result.lockMin)} đến ${temp(result.lockMax)} °C`,
+    display: passedRiseLock && passedDropLock
+      ? `ĐẠT — ΔTu,max ${temp(riseActual)} °C ≤ [ΔTu] ${temp(lockRise)} °C; ΔTd,max ${temp(dropActual)} °C ≤ [ΔTd] ${temp(result.dropStrength)} °C`
+      : `KHÔNG ĐẠT — ΔTu,max ${temp(riseActual)} °C so với [ΔTu] ${temp(lockRise)} °C; ΔTd,max ${temp(dropActual)} °C so với [ΔTd] ${temp(result.dropStrength)} °C`,
     steps: [
-      equation("[ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", [
+      stacked("[ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", [
         piece("("),
         piece(num(result.stressLimit), "[σ] của mác thép. Bài cường độ có bài giải σđế"),
         piece(" − "),
@@ -768,8 +957,26 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" · "),
         piece(num(input.expansion, 8), `${from.rail}: α`),
         piece(")"),
-      ], `${temp(result.dropStrength)} °C`, "Lấy biên độ giảm nhiệt cho phép từ bài cường độ trước khi tính Te."),
-      equation("[ΔTu] = [P] / (2 · E · α · F)", [
+      ], `${temp(result.dropStrength)} °C`,
+      row(term("[ΔTd] = "), frac([term("[σ] − σđế − σf − σz")], [term("E · α")])),
+      frac(
+        [
+          term(num(result.stressLimit), "[σ] của mác thép. Bài cường độ có bài giải σđế"),
+          term(" − "),
+          term(num(result.baseStress), "σđế của bài cường độ"),
+          term(" − "),
+          term(num(input.additionalStress), "Ô Ứng suất kéo phụ σf"),
+          term(" − "),
+          term(num(input.brakingStress), "Ô Ứng suất kéo/hãm σz"),
+        ],
+        [
+          term(num(input.steelModulus, 1), `${from.rail}: E`),
+          term(" · "),
+          term(num(input.expansion, 8), `${from.rail}: α`),
+        ],
+      ),
+      "Lấy biên độ giảm nhiệt cho phép từ bài cường độ trước khi tính Te."),
+      stacked("[ΔTu] = [P] / (2 · E · α · F)", [
         piece(num(result.allowedForce, 1), "[P] của bài ổn định, N. Bài đó có bài giải từ Pw đến [P]"),
         piece(" / (2 · "),
         piece(num(input.steelModulus, 1), `${from.rail}: E`),
@@ -778,8 +985,21 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" · "),
         piece(num(input.area, 1), `${from.rail}: diện tích F`),
         piece(")"),
-      ], `${temp(lockRise)} °C`, "Lấy biên độ tăng nhiệt cho phép theo [P]/(2·E·α·F). Không lấy [ΔTu] của B.0.4."),
-      equation("Te = (Tmax + Tmin + [ΔTd] − [ΔTu]) / 2 + ΔTk", [
+      ], `${temp(lockRise)} °C`,
+      row(term("[ΔTu] = "), frac([term("[P]")], [term("2 · E · α · F")])),
+      frac(
+        [term(num(result.allowedForce, 1), "[P] của bài ổn định, N. Bài đó có bài giải từ Pw đến [P]")],
+        [
+          term("2 · "),
+          term(num(input.steelModulus, 1), `${from.rail}: E`),
+          term(" · "),
+          term(num(input.expansion, 8), `${from.rail}: α`),
+          term(" · "),
+          term(num(input.area, 1), `${from.rail}: diện tích F`),
+        ],
+      ),
+      "Lấy biên độ tăng nhiệt cho phép theo [P]/(2·E·α·F). Không lấy [ΔTu] của B.0.4."),
+      stacked("Te = (Tmax + Tmin + [ΔTd] − [ΔTu]) / 2 + ΔTk", [
         piece("("),
         piece(temp(input.maxRailTemperature), `${from.climate}: Tmax ray`),
         piece(" + "),
@@ -790,25 +1010,57 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(temp(lockRise), "[ΔTu] vừa tính"),
         piece(") / 2 + "),
         piece(temp(input.lockAdjustment), "Ô ΔTk, từ 0 đến 5 °C"),
-      ], `${temp(result.candidate)} °C`, "Ra tâm khóa thiết kế theo 4.4.2-1, °C."),
-      equation("Tu = Tmin + [ΔTd] − biên độ", [
-        piece(temp(input.minRailTemperature), `${from.climate}: Tmin ray`),
+      ], `${temp(result.candidate)} °C`,
+      row(
+        term("Te = "),
+        frac([term("Tmax + Tmin + [ΔTd] − [ΔTu]")], [term("2")]),
+        term(" + ΔTk"),
+      ),
+      row(
+        frac(
+          [
+            term(temp(input.maxRailTemperature), `${from.climate}: Tmax ray`),
+            term(" + "),
+            term(temp(input.minRailTemperature), `${from.climate}: Tmin ray`),
+            term(" + "),
+            term(temp(result.dropStrength), "[ΔTd] vừa tính"),
+            term(" − "),
+            term(temp(lockRise), "[ΔTu] vừa tính"),
+          ],
+          [term("2")],
+        ),
+        term(" + "),
+        term(temp(input.lockAdjustment), "Ô ΔTk, từ 0 đến 5 °C"),
+      ),
+      "Ra tâm khóa thiết kế theo 4.4.2-1, °C."),
+      equation("Tu = Te + biên độ", [
+        piece(temp(te), "Te vừa tính theo 4.4.2-1"),
         piece(" + "),
-        piece(temp(result.dropStrength), "[ΔTd] vừa tính"),
+        piece(temp(input.lockTolerance), "Ô Biên độ khóa, 3 hoặc 5 °C"),
+      ], `${temp(upperLock)} °C`, "Giới hạn trên của nhiệt độ khóa theo 4.4.3-1."),
+      equation("Td = Te − biên độ", [
+        piece(temp(te), "Te vừa tính theo 4.4.2-1"),
         piece(" − "),
         piece(temp(input.lockTolerance), "Ô Biên độ khóa, 3 hoặc 5 °C"),
-      ], `${temp(result.lockMax)} °C`, "Cận trên của nhiệt độ khóa theo 4.4.3-1."),
-      equation("Tl = Tmax − [ΔTu] + biên độ", [
+      ], `${temp(lowerLock)} °C`, "Giới hạn dưới của nhiệt độ khóa theo 4.4.3-2."),
+      equation("ΔTu,max = Tmax − Td ≤ [ΔTu]", [
         piece(temp(input.maxRailTemperature), `${from.climate}: Tmax ray`),
         piece(" − "),
-        piece(temp(lockRise), "[ΔTu] vừa tính"),
-        piece(" + "),
-        piece(temp(input.lockTolerance), "Ô Biên độ khóa, 3 hoặc 5 °C"),
-      ], `${temp(result.lockMin)} °C`, "Cận dưới của nhiệt độ khóa theo 4.4.3-2."),
+        piece(temp(lowerLock), "Td vừa tính theo 4.4.3-2"),
+        piece(" ≤ "),
+        piece(temp(lockRise), "[ΔTu] của B.0.3, bằng [P] / (2·E·α·F)"),
+      ], `${passedRiseLock ? "ĐẠT" : "KHÔNG ĐẠT"} — ${temp(riseActual)} °C ≤ ${temp(lockRise)} °C`, "Biên độ tăng nhiệt lớn nhất theo 4.4.3-3."),
+      equation("ΔTd,max = Tu − Tmin ≤ [ΔTd]", [
+        piece(temp(upperLock), "Tu vừa tính theo 4.4.3-1"),
+        piece(" − "),
+        piece(temp(input.minRailTemperature), `${from.climate}: Tmin ray`),
+        piece(" ≤ "),
+        piece(temp(result.dropStrength), "[ΔTd] của bài cường độ"),
+      ], `${passedDropLock ? "ĐẠT" : "KHÔNG ĐẠT"} — ${temp(dropActual)} °C ≤ ${temp(result.dropStrength)} °C`, "Biên độ giảm nhiệt lớn nhất theo 4.4.3-4."),
     ],
-    lines: [inside
-      ? `Te = ${temp(te)} °C nằm trong khoảng ${temp(result.lockMin)} đến ${temp(result.lockMax)} °C.`
-      : `Te = ${temp(result.candidate)} °C nằm ngoài khoảng ${temp(result.lockMin)} đến ${temp(result.lockMax)} °C.`],
+    lines: [passedRiseLock && passedDropLock
+      ? `Tu = ${temp(upperLock)} °C, Td = ${temp(lowerLock)} °C. ΔTu,max = ${temp(riseActual)} °C ≤ [ΔTu]. ΔTd,max = ${temp(dropActual)} °C ≤ [ΔTd].`
+      : `Tu = ${temp(upperLock)} °C, Td = ${temp(lowerLock)} °C chưa đồng thời thỏa 4.4.3-3 và 4.4.3-4.`],
   });
 
   const airMin = input.minRailTemperature;
@@ -821,17 +1073,29 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
     display: `Tmin = ${temp(airMin)} °C, Tmax = ${temp(input.maxRailTemperature)} °C`,
     steps: [
       ...(minMonths
-        ? [equation("Tmin kk = (T1 + T2 + … + T12) / 12", [
+        ? [stacked("Tmin kk = (T1 + T2 + … + T12) / 12", [
           piece(`(${minMonths.map((value) => temp(value)).join(" + ")}) / 12`, `${from.climate}: Tmin không khí từng tháng`),
-        ], `${temp(airMin)} °C`, "Lấy trung bình Tmin không khí của 12 tháng.")]
+        ], `${temp(airMin)} °C`,
+        row(term("Tmin kk = "), frac([term("T1 + T2 + … + T12")], [term("12")])),
+        frac(
+          plus(minMonths.map((value, index) => term(temp(value), `${from.climate}: Tmin không khí tháng ${index + 1}`))),
+          [term("12")],
+        ),
+        "Lấy trung bình Tmin không khí của 12 tháng.")]
         : []),
       equation("Tmin ray = Tmin kk", [
         piece(temp(airMin), minMonths ? "Tmin không khí trung bình vừa tính" : `${from.climate}: Tmin không khí đã lưu`),
       ], `${temp(airMin)} °C`, "Nhiệt độ ray thấp nhất bằng trung bình Tmin không khí."),
       ...(maxMonths
-        ? [equation("Tmax kk = (T1 + T2 + … + T12) / 12", [
+        ? [stacked("Tmax kk = (T1 + T2 + … + T12) / 12", [
           piece(`(${maxMonths.map((value) => temp(value)).join(" + ")}) / 12`, `${from.climate}: Tmax không khí từng tháng`),
-        ], `${temp(airMax)} °C`, "Lấy trung bình Tmax không khí của 12 tháng.")]
+        ], `${temp(airMax)} °C`,
+        row(term("Tmax kk = "), frac([term("T1 + T2 + … + T12")], [term("12")])),
+        frac(
+          plus(maxMonths.map((value, index) => term(temp(value), `${from.climate}: Tmax không khí tháng ${index + 1}`))),
+          [term("12")],
+        ),
+        "Lấy trung bình Tmax không khí của 12 tháng.")]
         : []),
       equation("Tmax ray = Tmax kk + 20", [
         piece(temp(airMax), maxMonths ? "Tmax không khí trung bình vừa tính" : `${from.climate}: Tmax không khí đã lưu`),
@@ -909,6 +1173,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
       id: "step-5",
       title: "Bước 5 · Nội lực",
       scope: "Pn, Pμ tại từng mặt cắt, rồi M₀ ở mô men lớn nhất.",
+      diagram: { title: origin?.scheme || "Sơ đồ tải", wheels: input.wheels },
       items: [staticMoment],
       table: {
         caption: "Nội lực tại từng mặt cắt bánh. M₀ lấy ở dòng mô men lớn nhất.",
@@ -939,26 +1204,24 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
     {
       id: "step-7",
       title: "Bước 7 · Biên độ giảm nhiệt",
-      scope: "[ΔTd] đưa sang bước 10.",
+      scope: "[ΔTd] đưa sang bước 9.",
       items: [dropStrength],
     },
     {
       id: "step-8",
       title: "Bước 8 · Ổn định",
-      scope: "[P] rồi [ΔTu] = [P] / (2·E·α·F). B.0.4 nếu đang chọn không thay số này.",
+      scope: result.riseMethod === "min"
+        ? "Hai cách tính [ΔTu]: B.0.3 = [P] / (2·E·α·F) và B.0.4. Nhiệt độ khóa dùng [ΔTu] của B.0.3."
+        : result.riseIrregular !== null
+          ? "[ΔTu] của B.0.3 = [P] / (2·E·α·F) đưa vào nhiệt độ khóa."
+          : "[P] rồi [ΔTu] = [P] / (2·E·α·F). B.0.4 chưa được chọn.",
       items: [uniformRise, ...(result.riseIrregular !== null ? [irregularRiseItem] : [])],
     },
     {
       id: "step-9",
-      title: "Bước 9 · Khe đứt cho phép",
-      scope: "[ΔT khe] từ giới hạn khe. Số này không siết cửa sổ khóa.",
-      items: [dropGap],
-    },
-    {
-      id: "step-10",
-      title: "Bước 10 · Nhiệt độ khóa",
-      scope: "Te, Tu, Tl từ [ΔTd] và [ΔTu]. Kiểm cường độ và khe thực dùng Te vừa tính.",
-      items: [lockItem, strengthCheck, gapItem, compressionItem, ratioItem],
+      title: "Bước 9 · Nhiệt độ khóa",
+      scope: "Te theo 4.4.2-1. Tu = Te + biên độ, Td = Te − biên độ. ΔTu,max và ΔTd,max so với [ΔTu] và [ΔTd]. Khe đứt tính bằng mm so với giới hạn đã nhập.",
+      items: [lockItem, strengthCheck, gapItem],
     },
   ];
 }

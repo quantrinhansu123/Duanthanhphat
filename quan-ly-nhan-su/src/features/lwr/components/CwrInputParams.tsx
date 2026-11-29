@@ -4,9 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { MagnifyingGlass } from "@/components/icons";
 import { useAccess } from "@/lib/useAccess";
 import { TB15_SEED } from "@/lib/tb15CatalogSeed";
+import { invalidateTb15CatalogCache, loadTb15CatalogBundle } from "@/lib/tb15CatalogClient";
 import { TB15_CLIMATE_SEED } from "@/lib/tb15ClimateSeed.generated";
 import type { Tb15Row, Tb15Wheel } from "@/lib/tb15Catalogs";
-import { GAUGE_STANDARD, gaugeNumbers, type GaugeDraft } from "../lib/tb15-gauge";
+import { activeDeltaH, deltaHText, GAUGE_STANDARD, gaugeNumbers, loadGaugeProfile, withDeltaH, type GaugeDraft } from "../lib/tb15-gauge";
 import { cantBeta } from "../lib/tb15-ground";
 import { Tb15AxleEditor } from "./Tb15AxleEditor";
 import { Tb15GaugeTable } from "./Tb15GaugeTable";
@@ -206,7 +207,6 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
   const [draft, setDraft] = useState<ClimateDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ClimateRow | null>(null);
-  const [deltaH, setDeltaH] = useState(0);
   const [gauge, setGauge] = useState<GaugeDraft>(GAUGE_STANDARD);
   const [printPages, setPrintPages] = useState<Tb15PrintPage[] | null>(null);
   const [catalogs, setCatalogs] = useState<Partial<Record<(typeof INPUT_CATALOGS)[number], Tb15Row[]>>>({
@@ -219,6 +219,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
     so_do_tai: TB15_SEED.so_do_tai,
   });
   async function reloadClimate() {
+    invalidateTb15CatalogCache();
     const res = await fetch("/api/tb15-catalogs/khi_hau", { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Không tải được bảng khí hậu.");
@@ -232,6 +233,20 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
       if (live) setStatus(e instanceof Error ? e.message : "Dùng bản seed QCVN trên máy.");
     });
     return () => { live = false; };
+  }, []);
+
+  useEffect(() => {
+    const saved = loadGaugeProfile();
+    if (!saved) return;
+    setGauge({
+      gauge: saved.gauge,
+      vehicle: saved.vehicle,
+      railCenterMm: saved.railCenterMm,
+      cgLocomotiveMm: saved.cgLocomotiveMm,
+      cgWagonMm: saved.cgWagonMm,
+      deltaH1435: saved.deltaH1435,
+      deltaH1000: saved.deltaH1000,
+    });
   }, []);
 
   async function saveRegion() {
@@ -301,23 +316,17 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all(INPUT_CATALOGS.map(async (key) => {
-      try {
-        const res = await fetch(`/api/tb15-catalogs/${key}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!res.ok || !Array.isArray(data.rows) || !data.rows.length) return null;
-        return [key, data.rows as Tb15Row[]] as const;
-      } catch {
-        return null;
-      }
-    })).then((entries) => {
+    void loadTb15CatalogBundle().then((bundle) => {
       if (!live) return;
       setCatalogs((prev) => {
         const next = { ...prev };
-        for (const entry of entries) if (entry) next[entry[0]] = entry[1];
+        for (const key of INPUT_CATALOGS) {
+          const rows = bundle[key]?.rows;
+          if (rows?.length) next[key] = rows;
+        }
         return next;
       });
-    });
+    }).catch(() => undefined);
     return () => { live = false; };
   }, []);
 
@@ -391,12 +400,12 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
             },
           },
           {
-            heading: en ? "III. Longitudinal resistance" : "III. Sức cản dọc",
+            heading: en ? "III. Longitudinal resistance and equivalent lateral resistance Q" : "III. Sức cản dọc và sức cản ngang tương đương Q",
             table: {
-              headers: [en ? "Option" : "Phương án", en ? "Track" : "Loại đường", "r không tải", "r có tải", "a (m)"],
+              headers: [en ? "Option" : "Phương án", en ? "Track" : "Loại đường", "r không tải", "r có tải", "Q (kN/m)", "a (m)"],
               rows: ketCau.map((row) => [
                 String(row.ten ?? "—"), loaiDuong(row.loai_duong, en),
-                num(row.r_khong_tai, 1), num(row.r_co_tai, 1), num(row.cu_ly_nut_a_m, 3),
+                num(row.r_khong_tai, 1), num(row.r_co_tai, 1), num(row.q_kn_m, 1), num(row.cu_ly_nut_a_m, 3),
               ]),
             },
           },
@@ -465,7 +474,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
     const beta = "error" in geometry
       ? geometry.error
       : (() => {
-          const value = cantBeta(deltaH, geometry.cgHeightMm, geometry.railCenterMm);
+          const value = cantBeta(activeDeltaH(gauge), geometry.cgHeightMm, geometry.railCenterMm);
           return `${fmt(value.beta, 4)} (${value.standard ? "β = 0,002·Δh" : "β = 2·Δh·H/S²"})`;
         })();
     return {
@@ -480,7 +489,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
           [en ? "Locomotive H (mm)" : "H đầu máy (mm)", gauge.cgLocomotiveMm || "—"],
           [en ? "Wagon H (mm)" : "H toa xe (mm)", gauge.cgWagonMm || "—"],
           [en ? "Vehicle" : "Phương tiện", gauge.vehicle === "dau_may" ? (en ? "Locomotive" : "Đầu máy") : (en ? "Wagon" : "Toa xe")],
-          ["Δh (mm)", fmt(deltaH, 1)],
+          [`Δh khổ ${gauge.gauge} mm`, fmt(activeDeltaH(gauge), 1)],
           ["β", beta],
         ],
       }],
@@ -651,8 +660,8 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
           </RefBlock>
 
           <RefBlock
-            title={en ? "2. Longitudinal resistance r (3.2.2) — plateau values" : "2. Sức cản dọc r (điều 3.2.2) — giá trị cao nguyên"}
-            note={en ? "From seeded track-structure catalog." : "Theo catalog kết cấu đường đã seed."}
+            title={en ? "2. Longitudinal resistance r (3.2.2) and equivalent lateral resistance Q (3.2.3)" : "2. Sức cản dọc r (điều 3.2.2) và sức cản ngang tương đương Q (bảng 3.2.3)"}
+            note={en ? "r is the plateau value. Q is Table 3.2.3, kN/m, from the track-structure catalog." : "r là giá trị cao nguyên. Q là bảng 3.2.3, kN/m, lấy từ danh mục kết cấu đường."}
           >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
@@ -662,6 +671,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
                     <th className="px-3 py-2">{en ? "Track" : "Loại đường"}</th>
                     <th className="px-3 py-2 text-right">r không tải</th>
                     <th className="px-3 py-2 text-right">r có tải</th>
+                    <th className="px-3 py-2 text-right">Q (kN/m)</th>
                     <th className="px-3 py-2 text-right">a (m)</th>
                   </tr>
                 </thead>
@@ -672,6 +682,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
                       <td className="px-3 py-2">{loaiDuong(r.loai_duong, en)}</td>
                       <td className="px-3 py-2 text-right font-mono">{num(r.r_khong_tai, 1)}</td>
                       <td className="px-3 py-2 text-right font-mono">{num(r.r_co_tai, 1)}</td>
+                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.q_kn_m, 1)}</td>
                       <td className="px-3 py-2 text-right font-mono">{num(r.cu_ly_nut_a_m, 3)}</td>
                     </tr>
                   ))}
@@ -845,17 +856,17 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
           <RefBlock
             title={en ? "Gauge, center of gravity and load eccentricity β" : "Khổ ray, chiều cao trọng tâm và hệ số lệch tải β"}
             note={en
-              ? "1,435 mm uses S = 1,500 mm and H = 2,300 mm. 1,000 mm needs S and H entered. The same choice is on the check sheet."
-              : "Khổ 1.435 mm dùng S = 1.500 mm và H = 2.300 mm. Khổ 1.000 mm nhập S và H. Cùng lựa chọn này có trên sheet kiểm toán."}
+              ? "1,435 mm uses S = 1,500 mm and H = 2,300 mm. 1,000 mm needs S and H entered. Δh is stored separately for each gauge."
+              : "Khổ 1.435 mm dùng S = 1.500 mm và H = 2.300 mm. Khổ 1.000 mm nhập S và H. Δh lưu riêng cho từng khổ."}
           >
             <div className="grid gap-3 p-3 sm:grid-cols-2 sm:p-4">
               <label className="text-xs font-semibold text-slate-700">
-                Δh — {en ? "unbalanced cant (mm)" : "siêu cao không cân bằng (mm)"}
-                <input type="number" value={deltaH} onChange={(e) => setDeltaH(Number(e.target.value))}
+                Δh — {en ? `unbalanced cant, gauge ${gauge.gauge} mm` : `siêu cao không cân bằng, khổ ${gauge.gauge} mm`}
+                <input type="number" value={deltaHText(gauge)} onChange={(e) => setGauge(withDeltaH(gauge, e.target.value))}
                   className="mt-1 h-11 w-full rounded-lg border border-slate-300 px-3 font-mono text-sm" />
               </label>
             </div>
-            <Tb15GaugeTable en={en} draft={gauge} onChange={setGauge} deltaH={deltaH} />
+            <Tb15GaugeTable en={en} draft={gauge} onChange={setGauge} />
           </RefBlock>
         </div>
       )}

@@ -259,6 +259,8 @@ export function checkTb15Ground(input: GroundCheckInput) {
 
   const dropGap = Math.sqrt(input.gapLimit * input.resistance / (E * area)) / expansion;
   // Bài khóa đường dùng [ΔTu] = [P]/(2·E·α·F). B.0.4 không thay số này.
+  // Tu = Te + biên độ (4.4.3-1), Td = Te − biên độ (4.4.3-2).
+  // lockMin và lockMax là khoảng Te suy ra từ 4.4.3-3 và 4.4.3-4, không phải Tu và Td.
   const lockRise = riseUniform;
   const lockMin = maxRailTemperature - lockRise + input.lockTolerance;
   const lockMax = minRailTemperature + dropStrength - input.lockTolerance;
@@ -275,6 +277,15 @@ export function checkTb15Ground(input: GroundCheckInput) {
     sections, foundation, k, alphaSpeed, betaLoad, betaStandard, staticMoment, dynamicMoment, headStress, baseStress,
     stressLimit, dropStrength, halfWave: Math.sqrt(halfWaveSquared), criticalForce, allowedForce, riseLimit,
     riseUniform, riseIrregular, irregularHalfWave: irregular?.lMin ?? null, irregularMinP: irregular?.pMin ?? null,
+    uniform: {
+      q: input.lateralResistance * 10,
+      f,
+      t,
+      curvature,
+      omega,
+      halfWaveSquared,
+      foe: initialDeflection,
+    },
     irregularWave: irregular?.wave ?? null,
     riseMethod: method, dropGap, lockMin, lockMax, candidate, lockTemperature, drop, rise, gap, totalStress,
   };

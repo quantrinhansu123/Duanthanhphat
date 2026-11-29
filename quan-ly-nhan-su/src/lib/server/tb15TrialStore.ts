@@ -2,7 +2,7 @@ import "server-only";
 
 import { checkTb15Ground, type GroundCheckInput } from "@/features/lwr/lib/tb15-ground";
 import type { Step10Origin } from "@/features/lwr/lib/tb15-step10";
-import type { Tb15Trial, Tb15TrialForm, Tb15TrialParameter, Tb15TrialSummary } from "@/features/lwr/lib/tb15-trial";
+import type { Tb15ReportProfile, Tb15Trial, Tb15TrialForm, Tb15TrialParameter, Tb15TrialSummary } from "@/features/lwr/lib/tb15-trial";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const TABLE = "tb15_tinh_thu";
@@ -126,10 +126,26 @@ function formFrom(value: unknown): Tb15TrialForm | null {
   };
 }
 
-function storedSheet(value: unknown): { parameters: Tb15TrialParameter[]; form: Tb15TrialForm | null } {
-  if (Array.isArray(value)) return { parameters: parametersFrom(value), form: null };
+function reportFrom(value: unknown): Tb15ReportProfile | null {
   const row = asRecord(value);
-  return { parameters: parametersFrom(row.parameters), form: formFrom(row.form) };
+  const profile = {
+    project: textOf(row.project, 200),
+    place: textOf(row.place, 200),
+    item: textOf(row.item, 200),
+    code: textOf(row.code, 80),
+    standard: textOf(row.standard, 80) || "TB 10015-2012",
+    author: textOf(row.author, 120),
+    checker: textOf(row.checker, 120),
+    approver: textOf(row.approver, 120),
+  };
+  if (!profile.project && !profile.place && !profile.item && !profile.code && !profile.author && !profile.checker && !profile.approver) return null;
+  return profile;
+}
+
+function storedSheet(value: unknown): { parameters: Tb15TrialParameter[]; form: Tb15TrialForm | null; report: Tb15ReportProfile | null } {
+  if (Array.isArray(value)) return { parameters: parametersFrom(value), form: null, report: null };
+  const row = asRecord(value);
+  return { parameters: parametersFrom(row.parameters), form: formFrom(row.form), report: reportFrom(row.report) };
 }
 
 function trialOf(row: TrialRow): Tb15Trial {
@@ -139,6 +155,7 @@ function trialOf(row: TrialRow): Tb15Trial {
     sourceLines: asLines(row.du_lieu_gan),
     parameters: sheet.parameters,
     form: sheet.form,
+    report: sheet.report,
     input: asRecord(row.dau_vao) as GroundCheckInput,
     result: asRecord(row.ket_qua) as Tb15Trial["result"],
     origin: asRecord(row.nguon) as Step10Origin,
@@ -183,6 +200,7 @@ export async function createTrial(raw: unknown): Promise<Tb15TrialSummary> {
   const origin = originFrom(body.origin);
   const parameters = parametersFrom(body.parameters);
   const form = formFrom(body.form);
+  const report = reportFrom(body.report);
   const db = createAdminClient();
   const { data, error } = await db.from(TABLE).insert({
     tieu_de: title,
@@ -193,7 +211,7 @@ export async function createTrial(raw: unknown): Promise<Tb15TrialSummary> {
     dau_vao: input,
     ket_qua: result,
     nguon: origin,
-    thong_so: { parameters, form },
+    thong_so: report ? { parameters, form, report } : { parameters, form },
   }).select(SUMMARY_COLUMNS).single();
   if (error) raise(error);
   return summaryOf(data as TrialRow);
