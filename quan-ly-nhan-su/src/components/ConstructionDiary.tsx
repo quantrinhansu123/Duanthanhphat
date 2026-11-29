@@ -729,10 +729,8 @@ function DiaryPages({ d, date, pageStart, signers, editable = false, onSigner, o
           <p className="diary-heading" style={{ marginTop: 0 }}>1. Thời tiết</p>
           <p className="diary-indent">Nhiệt độ trung bình ngày: {(averageDayTemperature(d.sang, d.chieu, d.toi) ?? d.nhietDo) ? `${averageDayTemperature(d.sang, d.chieu, d.toi) ?? d.nhietDo} °C` : ".........."}.</p>
           {PERIODS.map(([key, label]) => (
-            <p key={key} className="diary-indent diary-check">
-              <b>{label}:</b>&nbsp; Bình thường <Check checked={weatherMark(d[key]) === "Bình thường"} />&nbsp;&nbsp;
-              Mưa <Check checked={weatherMark(d[key]) === "Mưa"} />&nbsp;&nbsp;
-              Nắng <Check checked={weatherMark(d[key]) === "Nắng"} />&nbsp; — {d[key] || "…………."}
+            <p key={key} className="diary-indent">
+              <b>{label}:</b> {d[key] || "…………."}
             </p>
           ))}
 
@@ -823,10 +821,6 @@ function DiaryViewModal({ row, projectName, signers, onClose, onEdit, onPrint }:
       </div>
     </div>
   );
-}
-
-function Check({ checked }: { checked: boolean }) {
-  return <span aria-hidden="true">{checked ? "☑" : "☐"}</span>;
 }
 
 /** Văn bản đã nhập, hoặc các dòng chấm để điền tay khi để trống. */
