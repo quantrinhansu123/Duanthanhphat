@@ -139,7 +139,7 @@ export function Tb15GaugeTable({
         ))}
       </fieldset>
       <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-        {beta ? (
+        {beta && sized ? (
           <>
             <p className="font-mono text-base font-bold">
               β = {beta.standard ? "0,002·Δh" : "2·Δh·H/S²"} = {fmt(beta.beta)}
