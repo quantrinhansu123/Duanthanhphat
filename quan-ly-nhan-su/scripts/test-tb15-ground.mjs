@@ -55,9 +55,9 @@ close(checkTb15Ground({ ...input, riseMethod: "uniform" }).riseLimit, 96.1574584
 close(checkTb15Ground({ ...input, riseMethod: "min" }).riseLimit, Math.min(96.15745848362717, 83.7066), 1e-5);
 
 // Te stays inside the range rearranged from 4.4.3-3 and 4.4.3-4. Tu and Td are Te ± tolerance, not these two bounds.
-// [ΔTu] is [P]/(2EαF), not B.0.4 and not the broken-gap limit.
-close(result.candidate, (input.maxRailTemperature + input.minRailTemperature + result.dropStrength - result.riseUniform) / 2);
-close(result.lockMin, input.maxRailTemperature - result.riseUniform + input.lockTolerance);
+// The default trial selects B.0.4, so the lock uses that [ΔTu], not the B.0.3 value.
+close(result.candidate, (input.maxRailTemperature + input.minRailTemperature + result.dropStrength - result.riseLimit) / 2);
+close(result.lockMin, input.maxRailTemperature - result.riseLimit + input.lockTolerance);
 close(result.lockMax, input.minRailTemperature + result.dropStrength - input.lockTolerance);
 assert.ok(result.lockTemperature !== null && result.gap <= input.gapLimit);
 const tinyGap = checkTb15Ground({ ...input, gapLimit: 0.01 });

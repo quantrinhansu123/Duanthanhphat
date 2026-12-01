@@ -457,7 +457,12 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
   const spacingMm = input.spacing * 1000;
   const passedStrength = totalStress <= result.stressLimit;
   const passedGap = gapActual <= input.gapLimit;
-  const lockRise = result.riseUniform;
+  const lockRise = result.riseLimit;
+  const lockRiseNote = result.riseMethod === "uniform"
+    ? "[ΔTu] của B.0.3, bằng [P] / (2·E·α·F)"
+    : result.riseMethod === "irregular"
+      ? "[ΔTu] của B.0.4"
+      : "[ΔTu] nhỏ hơn giữa B.0.3 và B.0.4";
 
   const moment: WorkedItem = item({
     id: "m0",
@@ -611,7 +616,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
       equation("ΔTd,max = Tu − Tmin ≤ [ΔTd]", [
         piece(temp(te + input.lockTolerance), "Tu = Te + biên độ, điều 4.4.3-1"),
         piece(" − "),
-        piece(temp(input.minRailTemperature), `${from.climate}: Tmin ray bằng trung bình Tmin không khí của 12 tháng`),
+        piece(temp(input.minRailTemperature), `${from.climate}: Tmin ray, bằng nhiệt độ không khí thấp nhất`),
         piece(" ≤ "),
         piece(temp(result.dropStrength), "[ΔTd] của bài cường độ"),
       ], `${dropActual <= result.dropStrength ? "ĐẠT" : "KHÔNG ĐẠT"} — ${temp(dropActual)} °C ≤ ${temp(result.dropStrength)} °C`, "Biên độ giảm nhiệt lớn nhất theo 4.4.3-4."),
@@ -826,7 +831,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
           term(num(input.area, 1), `${from.rail}: diện tích một ray F`),
         ],
       ),
-      "Đây là [ΔTu] đưa vào bài tính nhiệt độ khóa. B.0.4 không thay số này."),
+      "Đây là [ΔTu] của B.0.3. Nhiệt độ khóa lấy [ΔTu] của phương pháp đã chọn; chọn cả hai thì lấy số nhỏ hơn."),
     ],
   });
 
@@ -1048,7 +1053,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
         piece(" − "),
         piece(temp(lowerLock), "Td vừa tính theo 4.4.3-2"),
         piece(" ≤ "),
-        piece(temp(lockRise), "[ΔTu] của B.0.3, bằng [P] / (2·E·α·F)"),
+        piece(temp(lockRise), lockRiseNote),
       ], `${passedRiseLock ? "ĐẠT" : "KHÔNG ĐẠT"} — ${temp(riseActual)} °C ≤ ${temp(lockRise)} °C`, "Biên độ tăng nhiệt lớn nhất theo 4.4.3-3."),
       equation("ΔTd,max = Tu − Tmin ≤ [ΔTd]", [
         piece(temp(upperLock), "Tu vừa tính theo 4.4.3-1"),
@@ -1067,40 +1072,36 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
   const airMax = input.maxRailTemperature - 20;
   const minMonths = yearMonths(origin?.airMinMonths);
   const maxMonths = yearMonths(origin?.airMaxMonths);
+  const lowestMonth = minMonths ? minMonths.indexOf(Math.min(...minMonths)) + 1 : 0;
+  const highestMonth = maxMonths ? maxMonths.indexOf(Math.max(...maxMonths)) + 1 : 0;
   const climate: WorkedItem = item({
     id: "climate",
-    label: "Nhiệt độ ray theo trung bình năm",
+    label: "Nhiệt độ ray theo nhiệt độ không khí thấp nhất và cao nhất",
     display: `Tmin = ${temp(airMin)} °C, Tmax = ${temp(input.maxRailTemperature)} °C`,
     steps: [
       ...(minMonths
-        ? [stacked("Tmin kk = (T1 + T2 + … + T12) / 12", [
-          piece(`(${minMonths.map((value) => temp(value)).join(" + ")}) / 12`, `${from.climate}: Tmin không khí từng tháng`),
-        ], `${temp(airMin)} °C`,
-        row(term("Tmin kk = "), frac([term("T1 + T2 + … + T12")], [term("12")])),
-        frac(
-          plus(minMonths.map((value, index) => term(temp(value), `${from.climate}: Tmin không khí tháng ${index + 1}`))),
-          [term("12")],
-        ),
-        "Lấy trung bình Tmin không khí của 12 tháng.")]
+        ? [stacked("Tmin kk = min(T1 … T12)", [
+          piece(minMonths.map((value) => temp(value)).join("; "), `${from.climate}: Tmin không khí từng tháng`),
+        ], `${temp(Math.min(...minMonths))} °C`,
+        row(term("Tmin kk = min(T1 … T12)")),
+        row(...minMonths.map((value, index) => term(temp(value), `tháng ${index + 1}`)), term(" → "), term(temp(Math.min(...minMonths)), `tháng ${lowestMonth}`)),
+        `Lấy nhiệt độ không khí thấp nhất trong 12 tháng, tháng ${lowestMonth}.`)]
         : []),
       equation("Tmin ray = Tmin kk", [
-        piece(temp(airMin), minMonths ? "Tmin không khí trung bình vừa tính" : `${from.climate}: Tmin không khí đã lưu`),
-      ], `${temp(airMin)} °C`, "Nhiệt độ ray thấp nhất bằng trung bình Tmin không khí."),
+        piece(temp(airMin), minMonths ? "Nhiệt độ không khí thấp nhất vừa lấy" : `${from.climate}: Tmin không khí đã lưu`),
+      ], `${temp(airMin)} °C`, "Nhiệt độ ray thấp nhất bằng nhiệt độ không khí thấp nhất."),
       ...(maxMonths
-        ? [stacked("Tmax kk = (T1 + T2 + … + T12) / 12", [
-          piece(`(${maxMonths.map((value) => temp(value)).join(" + ")}) / 12`, `${from.climate}: Tmax không khí từng tháng`),
-        ], `${temp(airMax)} °C`,
-        row(term("Tmax kk = "), frac([term("T1 + T2 + … + T12")], [term("12")])),
-        frac(
-          plus(maxMonths.map((value, index) => term(temp(value), `${from.climate}: Tmax không khí tháng ${index + 1}`))),
-          [term("12")],
-        ),
-        "Lấy trung bình Tmax không khí của 12 tháng.")]
+        ? [stacked("Tmax kk = max(T1 … T12)", [
+          piece(maxMonths.map((value) => temp(value)).join("; "), `${from.climate}: Tmax không khí từng tháng`),
+        ], `${temp(Math.max(...maxMonths))} °C`,
+        row(term("Tmax kk = max(T1 … T12)")),
+        row(...maxMonths.map((value, index) => term(temp(value), `tháng ${index + 1}`)), term(" → "), term(temp(Math.max(...maxMonths)), `tháng ${highestMonth}`)),
+        `Lấy nhiệt độ không khí cao nhất trong 12 tháng, tháng ${highestMonth}.`)]
         : []),
       equation("Tmax ray = Tmax kk + 20", [
-        piece(temp(airMax), maxMonths ? "Tmax không khí trung bình vừa tính" : `${from.climate}: Tmax không khí đã lưu`),
+        piece(temp(airMax), maxMonths ? "Nhiệt độ không khí cao nhất vừa lấy" : `${from.climate}: Tmax không khí đã lưu`),
         piece(" + 20"),
-      ], `${temp(input.maxRailTemperature)} °C`, "Nhiệt độ ray cao nhất bằng trung bình Tmax không khí cộng 20 °C."),
+      ], `${temp(input.maxRailTemperature)} °C`, "Nhiệt độ ray cao nhất bằng nhiệt độ không khí cao nhất cộng 20 °C."),
     ],
   });
   const sectionProps: WorkedItem = item({
@@ -1148,7 +1149,7 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
     {
       id: "step-1",
       title: "Bước 1 · Nhiệt độ ray",
-      scope: "Tmin và Tmax không khí là trung bình 12 tháng. Tmin ray bằng trung bình Tmin. Tmax ray bằng trung bình Tmax cộng 20 °C.",
+      scope: "Tmin không khí là nhiệt độ thấp nhất, Tmax không khí là nhiệt độ cao nhất trong 12 tháng. Tmin ray bằng Tmin không khí. Tmax ray bằng Tmax không khí cộng 20 °C.",
       items: [climate],
     },
     {
@@ -1211,11 +1212,14 @@ export function buildTb15Step10(input: GroundCheckInput, result: GroundCheckResu
       id: "step-8",
       title: "Bước 8 · Ổn định",
       scope: result.riseMethod === "min"
-        ? "Hai cách tính [ΔTu]: B.0.3 = [P] / (2·E·α·F) và B.0.4. Nhiệt độ khóa dùng [ΔTu] của B.0.3."
-        : result.riseIrregular !== null
-          ? "[ΔTu] của B.0.3 = [P] / (2·E·α·F) đưa vào nhiệt độ khóa."
-          : "[P] rồi [ΔTu] = [P] / (2·E·α·F). B.0.4 chưa được chọn.",
-      items: [uniformRise, ...(result.riseIrregular !== null ? [irregularRiseItem] : [])],
+        ? "Hai cách tính [ΔTu]: B.0.3 = [P] / (2·E·α·F) và B.0.4. Nhiệt độ khóa dùng số nhỏ hơn."
+        : result.riseMethod === "irregular"
+          ? "[ΔTu] của B.0.4 đưa vào nhiệt độ khóa."
+          : "[P] rồi [ΔTu] = [P] / (2·E·α·F) của B.0.3 đưa vào nhiệt độ khóa.",
+      items: [
+        ...(result.riseMethod !== "irregular" ? [uniformRise] : []),
+        ...(result.riseMethod !== "uniform" ? [irregularRiseItem] : []),
+      ],
     },
     {
       id: "step-9",

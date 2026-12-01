@@ -258,10 +258,10 @@ export function checkTb15Ground(input: GroundCheckInput) {
       : Math.min(riseUniform, riseIrregular as number);
 
   const dropGap = Math.sqrt(input.gapLimit * input.resistance / (E * area)) / expansion;
-  // Bài khóa đường dùng [ΔTu] = [P]/(2·E·α·F). B.0.4 không thay số này.
+  // Nhiệt độ khóa dùng [ΔTu] của phương pháp đã chọn. Chọn cả hai thì lấy số nhỏ hơn.
   // Tu = Te + biên độ (4.4.3-1), Td = Te − biên độ (4.4.3-2).
   // lockMin và lockMax là khoảng Te suy ra từ 4.4.3-3 và 4.4.3-4, không phải Tu và Td.
-  const lockRise = riseUniform;
+  const lockRise = riseLimit;
   const lockMin = maxRailTemperature - lockRise + input.lockTolerance;
   const lockMax = minRailTemperature + dropStrength - input.lockTolerance;
   const candidate = (maxRailTemperature + minRailTemperature + dropStrength - lockRise) / 2 + input.lockAdjustment;

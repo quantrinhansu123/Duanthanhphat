@@ -39,11 +39,20 @@
       <tr><td>15</td><td>Tab Tổng quan</td><td>Tab đầu trên Kiểm toán đường ray không mối nối. Sơ đồ 10 bước TB 10015 cho đường có ba lát trên nền đường: đầu vào, ứng suất, [ΔTu], [ΔTd], nhiệt độ khóa, cường độ, ổn định, khe đứt, vùng đệm, kết quả. Nhánh không đạt quay lại bước 1. Cầu, ghi và không ba lát ghi là cần mô hình riêng.</td></tr>
       <tr><td>16</td><td>Báo cáo in CWR</td><td>Màu chủ đạo xanh <code>#0047AB</code>: tiêu đề, gạch đầu mục, đầu bảng, viền và nút In. Nền đầu mục <code>#e8f1fb</code>. Không còn tím.</td></tr>
       <tr><td>17</td><td>Ba chữ ký trên báo cáo</td><td>Thanh công cụ báo cáo có ô Người lập, Người kiểm tra, Phê duyệt. Họ tên in phía trên dòng «(Ký, họ tên)» và được lưu cùng hồ sơ báo cáo.</td></tr>
+      <tr><td>18</td><td>Báo cáo in theo ghi chú rà soát</td><td>Chỉ in phương pháp ổn định đã chọn; chọn cả hai thì in đủ và nhiệt độ khóa lấy [ΔTu] nhỏ hơn. Trang ứng suất có σt = E·α·ΔTd,max. Khe đứt ghi ΔTd,max. Đổi tên độ cứng gối, sức cản nền đá, mô men cản phụ kiện, độ cong ban đầu. k chỉ còn một dòng 1/mm. σf và σz bằng 0 ghi «Không xem xét».</td></tr>
+      <tr><td>19</td><td>Nhiệt độ không khí</td><td>Tmin không khí là tháng thấp nhất, Tmax không khí là tháng cao nhất của trạm. Tmin ray bằng Tmin không khí. Tmax ray bằng Tmax không khí cộng 20 °C. Không còn lấy trung bình 12 tháng.</td></tr>
+      <tr><td>20</td><td>Nội lực trên báo cáo in</td><td>Dưới bảng từng trục có mục «Tổng hợp kết quả nội lực lớn nhất để tính toán»: trục bất lợi, M₀, α, β, Md = M₀·(1+α+β), y₀ lớn nhất và Q₀ lớn nhất.</td></tr>
+      <tr><td>21</td><td>Tải PDF báo cáo CWR</td><td>Lát ảnh gần như trắng bị bỏ khi ghép PDF (<code>isBlankSlice</code> trong <code>pdfExport.ts</code>). Nguyên nhân: tờ <code>min-height: 297mm</code> chụp ra cao hơn một trang A4 vài px, nên sinh trang trống.</td></tr>
     </tbody>
   </table>
 
   <div class="hist">
     <h2>Lịch sử thay đổi</h2>
+    <p><span class="badge">mới</span> 2026-12-01 — Tải PDF bỏ các trang trắng: tờ cao đúng 297 mm để lại vài px dư thành một trang trống. Lát gần như trắng không còn được ghi vào file.</p>
+    <p><span class="badge">mới</span> 2026-11-30 — Bảng ứng suất thêm f, Wđầu, σđầu, Wđế, E, α và ΔTd,max để kiểm lại σđế, σt và [ΔTd].</p>
+    <p><span class="badge">mới</span> 2026-11-30 — Báo cáo nội lực thêm tổng hợp M₀, α, β, Md và y₀, Q₀ lớn nhất để tính tiếp.</p>
+    <p><span class="badge">mới</span> 2026-11-30 — Nhiệt độ ray lấy từ nhiệt độ không khí thấp nhất và cao nhất, không còn trung bình 12 tháng.</p>
+    <p><span class="badge">mới</span> 2026-11-30 — Báo cáo in theo ghi chú rà soát Tuy Hòa: đúng phương pháp đã chọn, thêm σt, khe đứt dùng ΔTd,max.</p>
     <p><span class="badge">mới</span> 2026-11-29 — Báo cáo in thêm ô nhập người lập, người kiểm tra và người phê duyệt.</p>
     <p><span class="badge">mới</span> 2026-11-29 — Báo cáo in CWR đổi màu chủ đạo từ tím sang xanh #0047AB.</p>
     <p><span class="badge">mới</span> 2026-11-29 — Thêm tab Tổng quan: sơ đồ trình tự tính CWR để trình bày và bảo vệ.</p>

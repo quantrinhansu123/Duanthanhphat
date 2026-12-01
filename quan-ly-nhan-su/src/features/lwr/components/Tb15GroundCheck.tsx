@@ -36,10 +36,10 @@ type Catalog = { rows: Tb15Row[]; backend?: string };
 // E, α, K và l₀, i₀, ΔP lấy từ mặt cắt ray; đệm D lấy từ độ cứng gối. Không nhập tay.
 function yearAir(row: Tb15Row | undefined, field: "t_min_thang" | "t_max_thang") {
   const list = row?.[field];
-  if (!Array.isArray(list) || list.length < 12) return { values: [] as number[], mean: NaN };
+  if (!Array.isArray(list) || list.length < 12) return { values: [] as number[], extreme: NaN };
   const values = list.slice(0, 12).map(Number);
-  if (values.some((value) => !Number.isFinite(value))) return { values, mean: NaN };
-  return { values, mean: values.reduce((sum, value) => sum + value, 0) / 12 };
+  if (values.some((value) => !Number.isFinite(value))) return { values, extreme: NaN };
+  return { values, extreme: field === "t_min_thang" ? Math.min(...values) : Math.max(...values) };
 }
 
 const fields = [
@@ -339,14 +339,14 @@ export default function Tb15GroundCheck() {
       const speedFactor = matchSpeedFactor(data.he_so_tai?.rows, read("speed"), traction);
       const minYear = yearAir(climate, "t_min_thang");
       const maxYear = yearAir(climate, "t_max_thang");
-      const airMin = minYear.mean;
-      const airMax = maxYear.mean;
+      const airMin = minYear.extreme;
+      const airMax = maxYear.extreme;
       if (!Number.isFinite(airMin) || !Number.isFinite(airMax)) {
         throw new Error(`Trạm ${climate?.ten_tram ?? "đã chọn"} chưa đủ 12 tháng nhiệt độ không khí.`);
       }
       setSourceLines([
         caseLine,
-        `Trạm ${climate?.ten_tram}: Tmin không khí = trung bình 12 tháng = ${airMin} °C, Tmax không khí = trung bình 12 tháng = ${airMax} °C. Tmin ray = ${airMin} °C, Tmax ray = ${airMax + 20} °C.`,
+        `Trạm ${climate?.ten_tram}: Tmin không khí = thấp nhất trong 12 tháng = ${airMin} °C, Tmax không khí = cao nhất trong 12 tháng = ${airMax} °C. Tmin ray = ${airMin} °C, Tmax ray = ${airMax + 20} °C.`,
         `Khổ ${gauge.gauge} mm, H = ${geometry.cgHeightMm} mm (${gauge.vehicle === "dau_may" ? "đầu máy" : "toa xe"}), S = ${geometry.railCenterMm} mm. Hệ số lực ngang f = ${matchingFactor.he_so} (${matchingFactor.nhan}). Hệ số vận tốc ${speedFactor.row.nhan}: ${speedFactor.coefficient}.`,
         `Ray ${rail?.loai_kg_m} kg/m, mòn ${rail?.do_mon_mm} mm: E = ${railE} MPa, α = ${railAlpha} /°C, K = ${railK}. Mác ${steel?.mac_thep}: σ_s = ${sigmaS} MPa, [σ] = ${allowable} MPa.`,
         `Gối ${selectedSeat ? seatOptionLabel(selectedSeat) : "chưa chọn"} (${selectedSeat?.loai_duong === "co_ba_lat" ? "có ba lát" : "không ba lát"}).`,
@@ -392,7 +392,7 @@ export default function Tb15GroundCheck() {
         ["Khoảng cách tim ray S (mm)", format(geometry.railCenterMm)],
         ["Trạm khí hậu", String(climate?.ten_tram ?? "—")],
         ["Tỉnh", String(climate?.tinh ?? "—")],
-        ["Nhiệt độ không khí", "Trung bình 12 tháng"],
+        ["Nhiệt độ không khí", "Thấp nhất và cao nhất"],
         ["Tmin không khí (°C)", format(airMin)],
         ["Tmax không khí (°C)", format(airMax)],
         ["Tmin ray (°C)", format(airMin)],
@@ -436,7 +436,7 @@ export default function Tb15GroundCheck() {
         ] as [string, string][] : []),
       ].map(([label, value]) => ({ label, value }));
       const origin: Step10Origin = {
-        climate: climate?.ten_tram ? `${climate.ten_tram}, trung bình 12 tháng` : undefined,
+        climate: climate?.ten_tram ? `${climate.ten_tram}, nhiệt độ kk thấp nhất và cao nhất` : undefined,
         airMinMonths: minYear.values,
         airMaxMonths: maxYear.values,
         rail: rail ? `${rail.loai_kg_m} kg/m, mòn ${rail.do_mon_mm} mm` : undefined,
@@ -840,7 +840,7 @@ export default function Tb15GroundCheck() {
           <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-bold text-[#0047AB]">2. Khổ ray và chiều cao trọng tâm</h3>
           <Tb15GaugeTable draft={gauge} onChange={setGauge} />
         </section>
-        <FormBlock title="3. Khí hậu và ray" note="Tmin và Tmax không khí là trung bình 12 tháng của trạm. Tmax ray cộng thêm 20 °C.">
+        <FormBlock title="3. Khí hậu và ray" note="Tmin không khí là nhiệt độ thấp nhất, Tmax không khí là nhiệt độ cao nhất của trạm. Tmax ray cộng thêm 20 °C.">
           {catalogField("khi_hau")}
           {catalogField("loai_ray")}
           {catalogField("mac_thep")}
@@ -864,7 +864,7 @@ export default function Tb15GroundCheck() {
         </FormBlock>
         <section className="rounded-lg border border-slate-200 bg-white p-3">
           <h3 className="text-sm font-bold text-[#0047AB]">6. Phương pháp [ΔTu] ổn định</h3>
-          <p className="mt-1 text-xs leading-5 text-slate-500">Chọn một hoặc cả hai. Cả hai thì sheet và báo cáo in đủ hai cách tính. η lấy số nhỏ hơn. Nhiệt độ khóa vẫn dùng [ΔTu] của B.0.3.</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">Chọn một hoặc cả hai. Báo cáo chỉ in phương pháp đã chọn. Chọn cả hai thì in đủ hai cách và lấy [ΔTu] nhỏ hơn để tính nhiệt độ khóa.</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${uniformOn ? "border-[#0047AB] bg-blue-50" : "border-slate-200 bg-white"}`}>
               <input

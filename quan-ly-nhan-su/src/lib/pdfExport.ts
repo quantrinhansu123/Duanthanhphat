@@ -35,6 +35,8 @@ export async function exportPagesPdf(pages: HTMLElement[], filename: string, clo
         const part = document.createElement("canvas");
         part.width = canvas.width; part.height = h;
         part.getContext("2d")!.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+        // Tờ cao đúng 297 mm làm dư vài px sau lát cắt đầu → lát trắng thành một trang trống. Bỏ qua lát toàn trắng.
+        if (isBlankSlice(part)) continue;
         if (!first) pdf.addPage();
         first = false;
         pdf.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, (h * 210) / canvas.width);
@@ -55,6 +57,17 @@ export async function exportPagesPdf(pages: HTMLElement[], filename: string, clo
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     }
   } finally { host.remove(); }
+}
+
+/** Lát canvas không có điểm nào tối hơn ngưỡng (gần như trắng). Quét toàn bộ để không sót nét mỏng. */
+function isBlankSlice(canvas: HTMLCanvasElement): boolean {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) return false;
+  }
+  return true;
 }
 
 /** In trên máy tính; trên điện thoại xuất PDF từ các trang `.acceptance-page` đang hiển thị. */

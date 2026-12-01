@@ -36,6 +36,10 @@ function temp(value: number) {
   return amount(value, 1);
 }
 
+function considered(value: number) {
+  return value === 0 ? "Không xem xét" : amount(value);
+}
+
 function named(parameters: Tb15TrialParameter[], label: string) {
   return parameters.find((row) => row.label === label)?.value ?? "—";
 }
@@ -86,7 +90,14 @@ function ReportPrint({
   const gap = input.steelModulus * input.area * (input.expansion * dropActual) ** 2 / input.resistance;
   const bandLow = te - input.lockTolerance;
   const bandHigh = te + input.lockTolerance;
-  const passedRiseLock = riseActual <= result.riseUniform;
+  const passedRiseLock = riseActual <= result.riseLimit;
+  const showUniform = result.riseMethod !== "irregular";
+  const showIrregular = result.riseMethod !== "uniform";
+  const lockRiseLabel = result.riseMethod === "min"
+    ? "Biên độ tăng nhiệt dùng xác định khóa (số nhỏ hơn)"
+    : result.riseMethod === "uniform"
+      ? "Biên độ tăng nhiệt dùng xác định khóa (B.0.3)"
+      : "Biên độ tăng nhiệt dùng xác định khóa (B.0.4)";
   const passedDropLock = dropActual <= result.dropStrength;
   const airMax = input.maxRailTemperature - 20;
   const deltaT = result.irregularMinP !== null && input.irregular
@@ -107,8 +118,8 @@ function ReportPrint({
     { name: "Giới hạn trên nhiệt độ khoá ray", unit: "°C", value: temp(bandHigh), requirement: "Tu = Te + biên độ", verdict: "—" },
     { name: "Giới hạn dưới nhiệt độ khoá ray", unit: "°C", value: temp(bandLow), requirement: "Td = Te − biên độ", verdict: "—" },
     { name: "Biên độ giảm nhiệt độ", unit: "°C", value: temp(dropActual), requirement: `≤ ${temp(result.dropStrength)}`, verdict: pass(dropActual <= result.dropStrength) },
-    { name: "Biên độ tăng nhiệt độ theo B.0.3", unit: "°C", value: temp(riseActual), requirement: `≤ ${temp(result.riseUniform)}`, verdict: pass(riseActual <= result.riseUniform) },
-    { name: "Biên độ tăng nhiệt độ theo B.0.4", unit: "°C", value: result.riseIrregular === null ? "—" : temp(riseActual), requirement: result.riseIrregular === null ? "Không tính" : `≤ ${temp(result.riseIrregular)}`, verdict: result.riseIrregular === null ? "—" : pass(riseActual <= result.riseIrregular) },
+    ...(showUniform ? [{ name: "Biên độ tăng nhiệt độ theo B.0.3", unit: "°C", value: temp(riseActual), requirement: `≤ ${temp(result.riseUniform)}`, verdict: pass(riseActual <= result.riseUniform) }] : []),
+    ...(showIrregular ? [{ name: "Biên độ tăng nhiệt độ theo B.0.4", unit: "°C", value: result.riseIrregular === null ? "—" : temp(riseActual), requirement: result.riseIrregular === null ? "Không tính" : `≤ ${temp(result.riseIrregular)}`, verdict: result.riseIrregular === null ? "—" as const : pass(riseActual <= result.riseIrregular) }] : []),
     { name: "Biên tăng nhiệt độ lớn nhất ΔTu,max", unit: "°C", value: temp(riseActual), requirement: `≤ [ΔTu] ${temp(result.riseLimit)}`, verdict: pass(riseActual <= result.riseLimit) },
     { name: "Biên giảm nhiệt độ lớn nhất ΔTd,max", unit: "°C", value: temp(dropActual), requirement: `≤ [ΔTd] ${temp(result.dropStrength)}`, verdict: pass(dropActual <= result.dropStrength) },
     { name: "Cường độ ray", unit: "MPa", value: amount(total), requirement: `≤ ${amount(result.stressLimit)}`, verdict: pass(total <= result.stressLimit) },
@@ -144,7 +155,7 @@ function ReportPrint({
     {
       title: "DỮ LIỆU ĐẦU VÀO (2/6)",
       lines: [
-        ["Đệm ray", "—", "kN/mm", padStiffness(seatName)],
+        ["Độ cứng gối ray", "—", "kN/mm", padStiffness(seatName)],
         ["Hệ số lực ngang", "f", "—", amount(input.lateralFactor, 2)],
         ["Loại sức kéo", "—", "—", named(parameters, "Loại sức kéo")],
         ["Hệ số vận tốc", "—", "—", amount(input.speedCoefficient, 2)],
@@ -154,12 +165,12 @@ function ReportPrint({
         ["Biên độ khóa", "—", "°C", `±${temp(input.lockTolerance)}`],
         ["Hiệu chỉnh tâm khóa", "ΔTk", "°C", temp(input.lockAdjustment)],
         ["Giới hạn khe đứt", "[λ]", "mm", amount(input.gapLimit, 1)],
-        ["Ứng suất bổ sung", "σf", "MPa", amount(input.additionalStress)],
-        ["Ứng suất sức kéo / hãm", "σz", "MPa", amount(input.brakingStress)],
+        ["Ứng suất bổ sung", "σf", "MPa", considered(input.additionalStress)],
+        ["Ứng suất sức kéo / hãm", "σz", "MPa", considered(input.brakingStress)],
         ["Hệ số an toàn", "K", "—", amount(input.safety, 2)],
-        ["Thông số nền B.0.4-1", "q₀; B; Z; C; N", "—", input.irregular ? [input.irregular.q0, input.irregular.B, input.irregular.Z, input.irregular.C, input.irregular.N].map((value) => amount(value, 2)).join("; ") : "—"],
-        ["Thông số phụ kiện B.0.4-2", "H; μ", "—", input.irregular ? `${amount(input.irregular.H, 0)}; ${amount(input.irregular.mu, 2)}` : "—"],
-        ["Thông số B.0.4-3", "l₀; i₀; ΔP", "cm; ‰; kN", input.irregular ? `${amount(input.irregular.l0, 0)}; ${amount(input.irregular.i0Permil, 2)}; ${amount(input.irregular.dpKn, 2)}` : "—"],
+        ["Thông số sức cản ngang của nền đá", "q₀; B; Z; C; N", "—", input.irregular ? [input.irregular.q0, input.irregular.B, input.irregular.Z, input.irregular.C, input.irregular.N].map((value) => amount(value, 2)).join("; ") : "—"],
+        ["Thông số mô men cản của phụ kiện", "H; μ", "—", input.irregular ? `${amount(input.irregular.H, 0)}; ${amount(input.irregular.mu, 2)}` : "—"],
+        ["Thông số độ cong ban đầu của đường ray", "l₀; i₀; ΔP", "cm; ‰; kN", input.irregular ? `${amount(input.irregular.l0, 0)}; ${amount(input.irregular.i0Permil, 2)}; ${amount(input.irregular.dpKn, 2)}` : "—"],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
     },
     {
@@ -171,7 +182,7 @@ function ReportPrint({
         ["Nhiệt độ ray cao nhất", "Tmax", "°C", temp(input.maxRailTemperature)],
         ["Nhiệt độ ray trung bình", "Ttb", "°C", temp(meanRail)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
-      note: "Tmin và Tmax không khí là trung bình 12 tháng. Tmax ray bằng trung bình Tmax cộng 20 °C. Ttb = (Tmax + Tmin) / 2.",
+      note: "Tmin không khí là nhiệt độ thấp nhất, Tmax không khí là nhiệt độ cao nhất của trạm. Tmax ray bằng Tmax không khí cộng 20 °C. Ttb = (Tmax + Tmin) / 2.",
     },
     {
       title: "DỮ LIỆU ĐẦU VÀO (4/6)",
@@ -196,7 +207,6 @@ function ReportPrint({
         ["Cự ly nút", "a", "mm", amount(input.spacing * 1000, 0)],
         ["Mô đun nền ray", "u", "N/mm²", amount(result.foundation)],
         ["Hệ số độ cứng tương đối", "k", "1/mm", amount(result.k, 8)],
-        ["Hệ số độ cứng tương đối", "k", "1/m", amount(result.k * 1000, 5)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
     },
     {
@@ -222,22 +232,29 @@ function ReportPrint({
         ["Mô men uốn tĩnh lớn nhất", "M₀", "kN·m", amount(result.staticMoment / 1e6)],
         ["Mô men uốn động", "Md", "kN·m", amount(result.dynamicMoment / 1e6)],
         ["Hệ số lực ngang", "f", "—", amount(input.lateralFactor, 2)],
-        ["Ứng suất động đáy ray", "σđế", "MPa", amount(result.baseStress)],
+        ["Mô đun chống uốn đầu ray", "Wđầu", "mm³", amount(input.headModulus, 0)],
+        ["Ứng suất động đầu ray, σđầu = f · Md / Wđầu", "σđầu", "MPa", amount(result.headStress)],
+        ["Mô đun chống uốn đáy ray", "Wđế", "mm³", amount(input.baseModulus, 0)],
+        ["Ứng suất động đáy ray, σđế = f · Md / Wđế", "σđế", "MPa", amount(result.baseStress)],
+        ["Mô đun đàn hồi", "E", "MPa", amount(input.steelModulus, 0)],
+        ["Hệ số giãn nở nhiệt", "α", "1/°C", amount(input.expansion, 8)],
+        ["Biên độ giảm nhiệt thực tế", "ΔTd,max", "°C", temp(dropActual)],
+        ["Ứng suất nhiệt, σt = E · α · ΔTd,max", "σt", "MPa", amount(thermal)],
         ["Ứng suất cho phép", "[σ]", "MPa", amount(result.stressLimit)],
-        ["Ứng suất bổ sung", "σf", "MPa", amount(input.additionalStress)],
-        ["Ứng suất sức kéo / hãm", "σz", "MPa", amount(input.brakingStress)],
+        ["Ứng suất bổ sung", "σf", "MPa", considered(input.additionalStress)],
+        ["Ứng suất sức kéo / hãm", "σz", "MPa", considered(input.brakingStress)],
         ["Tổng ứng suất tác dụng", "σđế + σt + σf + σz", "MPa", amount(total)],
         ["Kiểm tra cường độ ray", "—", "—", total <= result.stressLimit ? "Đạt" : "Không đạt"],
-        ["Biên độ giảm nhiệt cho phép", "[ΔTd]", "°C", temp(result.dropStrength)],
+        ["Biên độ giảm nhiệt cho phép, [ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", "[ΔTd]", "°C", temp(result.dropStrength)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
     },
-    {
-      title: "ỔN ĐỊNH (1/2)",
+    ...(showUniform ? [{
+      title: showIrregular ? "ỔN ĐỊNH (1/2)" : "ỔN ĐỊNH",
       heading: "B.0.3 — Ổn định đường ray mối nối thống nhất",
       lines: [
-        ["Sức cản ngang", "Q", "N/cm", amount(uniform.ballast, 2)],
-        ["Độ võng ban đầu", "f", "cm", amount(uniform.f, 1)],
-        ["Độ lệch đàn hồi ban đầu", "t", "1/cm", amount(uniform.t, 12)],
+        ["Sức cản ngang tương đương của nền đá", "Q", "N/cm", amount(uniform.ballast, 2)],
+        ["Độ cong biến dạng của đường ray", "f", "cm", amount(uniform.f, 1)],
+        ["Độ cong tương đối của độ cong đàn hồi ban đầu", "t", "1/cm", amount(uniform.t, 12)],
         ["Độ cong tương đương", "1/R′", "1/cm", amount(uniform.curvature, 12)],
         ["Hệ số trung gian", "ω", "N·cm", amount(uniform.omega, 6)],
         ["Bình phương nửa bước sóng", "l²", "cm²", amount(uniform.halfWaveSquared, 1)],
@@ -246,9 +263,9 @@ function ReportPrint({
         ["Lực nén cho phép hai ray", "[P]", "kN", amount(result.allowedForce / 1000)],
         ["Biên độ tăng nhiệt cho phép", "[ΔTu]", "°C", temp(result.riseUniform)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
-    },
-    {
-      title: "ỔN ĐỊNH (2/2)",
+    }] : []),
+    ...(showIrregular ? [{
+      title: showUniform ? "ỔN ĐỊNH (2/2)" : "ỔN ĐỊNH",
       heading: "B.0.4 — Ổn định bước sóng không đều",
       lines: wave && deltaT !== null && result.riseIrregular !== null ? [
         ["Nửa bước sóng bất lợi", "l", "cm", amount(wave.l, 0)],
@@ -260,17 +277,17 @@ function ReportPrint({
         ["Biên độ tăng nhiệt trước hiệu chỉnh", "ΔT", "°C", temp(deltaT)],
         ["Biên độ tăng nhiệt cho phép", "[ΔTu]", "°C", temp(result.riseIrregular)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })) : [
-        { name: "Biên độ tăng nhiệt cho phép", symbol: "[ΔTu]", unit: "°C", value: "Không tính. Phương pháp đang chọn là B.0.3 — Ổn định đường ray mối nối thống nhất." },
+        { name: "Biên độ tăng nhiệt cho phép", symbol: "[ΔTu]", unit: "°C", value: "Chưa có đủ thông số B.0.4." },
       ],
-    },
+    }] : []),
     {
-      title: "NHIỆT ĐỘ KHÓA (1/2)",
+      title: "NHIỆT ĐỘ KHÓA",
       lines: [
         ["Nhiệt độ ray cao nhất", "Tmax", "°C", temp(input.maxRailTemperature)],
         ["Nhiệt độ ray thấp nhất", "Tmin", "°C", temp(input.minRailTemperature)],
         ["Nhiệt độ ray trung bình", "Ttb", "°C", temp(meanRail)],
         ["Biên độ giảm nhiệt cho phép", "[ΔTd]", "°C", temp(result.dropStrength)],
-        ["Biên độ tăng nhiệt dùng xác định khóa (B.0.3)", "[ΔTu]", "°C", temp(result.riseUniform)],
+        [lockRiseLabel, "[ΔTu]", "°C", temp(result.riseLimit)],
         ["Nhiệt độ khóa thiết kế", "Te", "°C", temp(te)],
         ["Giới hạn trên nhiệt độ khoá ray", "Tu", "°C", temp(bandHigh)],
         ["Giới hạn dưới nhiệt độ khoá ray", "Td", "°C", temp(bandLow)],
@@ -282,11 +299,11 @@ function ReportPrint({
       note: "Tu = Te + biên độ (4.4.3-1). Td = Te − biên độ (4.4.3-2). ΔTu,max = Tmax − Td. ΔTd,max = Tu − Tmin.",
     },
     {
-      title: "NHIỆT ĐỘ KHÓA (2/2)",
+      title: "KIỂM TOÁN KHE ĐỨT",
       lines: [
         ["Khe đứt tính toán", "λ", "mm", amount(gap)],
         ["Giới hạn khe đứt", "[λ]", "mm", amount(input.gapLimit, 1)],
-        ["Biên độ tăng nhiệt thực tế", "ΔTu,max", "°C", temp(riseActual)],
+        ["Biên độ giảm nhiệt thực tế", "ΔTd,max", "°C", temp(dropActual)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
       note: "Khe đứt λ = E·F·(α·ΔTd,max)² / r, so với giới hạn đã nhập.",
     },
@@ -470,11 +487,14 @@ function CheckTable({ rows }: { rows: Check[] }) {
 
 function WheelTable({ input, result }: { input: GroundCheckInput; result: GroundCheckResult }) {
   const peak = Math.max(...result.sections.map((section) => section.moment));
-  const peakRow = result.sections.find((section) => section.moment === peak) ?? result.sections[0];
+  const peaks = result.sections.flatMap((section, index) => section.moment === peak ? [`trục ${index + 1} (x = ${amount(section.position, 2)} m)`] : []);
+  const maxSettlement = Math.max(...result.sections.map((section) => section.settlement));
+  const maxSeat = Math.max(...result.sections.map((section) => section.seatLoad));
   return (
     <>
       <Tb15AxleDiagram fit title="" wheels={diagramWheels(input.wheels)} />
       <p className="note">Sơ đồ tải: {input.wheels.length} bánh. Tải tĩnh là Y của từng bánh. Trục 1 ở x = 0.</p>
+      <h2>Tổng hợp kết quả tính nội lực tại từng mặt cắt bánh xe</h2>
       <div className="sheet wheels">
         <div className="sheet-row head">
           <div className="c">Trục</div>
@@ -495,12 +515,17 @@ function WheelTable({ input, result }: { input: GroundCheckInput; result: Ground
           </div>
         ))}
       </div>
-      <p className="note">Kết quả lớn nhất tại trục có M₀ lớn nhất.</p>
+      <h2>Tổng hợp kết quả nội lực lớn nhất để tính toán</h2>
       <LineTable lines={[
+        { name: "Trục bất lợi", symbol: "—", unit: "—", value: peaks.join("; ") || "—" },
         { name: "Mô men uốn tĩnh lớn nhất", symbol: "M₀", unit: "kN·m", value: amount(result.staticMoment / 1e6) },
-        { name: "Độ lún ray", symbol: "y₀", unit: "mm", value: amount(peakRow?.settlement ?? 0) },
-        { name: "Phản lực gối", symbol: "Q₀", unit: "kN", value: amount(peakRow?.seatLoad ?? 0) },
+        { name: "Hệ số vận tốc", symbol: "α", unit: "—", value: amount(result.alphaSpeed) },
+        { name: "Hệ số siêu cao", symbol: "β", unit: "—", value: amount(result.betaLoad) },
+        { name: "Mô men uốn động", symbol: "Md", unit: "kN·m", value: amount(result.dynamicMoment / 1e6) },
+        { name: "Độ lún ray lớn nhất", symbol: "y₀", unit: "mm", value: amount(maxSettlement) },
+        { name: "Phản lực gối lớn nhất", symbol: "Q₀", unit: "kN", value: amount(maxSeat) },
       ]} />
+      <p className="note">M₀ là mô men lớn nhất trong bảng trên. Md = M₀·(1 + α + β) được đưa sang tính ứng suất. y₀ và Q₀ là giá trị lớn nhất trên các mặt cắt.</p>
     </>
   );
 }

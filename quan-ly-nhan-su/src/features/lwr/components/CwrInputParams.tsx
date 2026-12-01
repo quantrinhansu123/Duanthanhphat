@@ -81,14 +81,14 @@ function fmt(n: number, digits = 1) {
   return n.toLocaleString("vi-VN", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 }
 
-function yearMean(values: number[] | null) {
+function yearExtreme(values: number[] | null, pick: "min" | "max") {
   if (!values || values.length !== 12 || values.some((value) => !Number.isFinite(value))) return null;
-  return values.reduce((sum, value) => sum + value, 0) / 12;
+  return pick === "min" ? Math.min(...values) : Math.max(...values);
 }
 
 function climateTemps(row: ClimateRow) {
-  const airMin = yearMean(row.t_min_thang);
-  const airMax = yearMean(row.t_max_thang);
+  const airMin = yearExtreme(row.t_min_thang, "min") ?? (Number.isFinite(row.t_kk_min) ? row.t_kk_min : null);
+  const airMax = yearExtreme(row.t_max_thang, "max") ?? (Number.isFinite(row.t_kk_max) ? row.t_kk_max : null);
   return { airMin, airMax, railMax: airMax === null ? null : airMax + RAIL_MAX_OFFSET };
 }
 
@@ -351,12 +351,12 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
         sections: [{
           heading: en ? "I. Stations" : "I. Trạm khí hậu",
           note: en
-            ? `Air min and max are the mean of 12 months. Rail min equals that air min. Rail max equals that air max + ${RAIL_MAX_OFFSET} °C.`
-            : `Tmin và Tmax không khí là trung bình 12 tháng. Tmin ray bằng trung bình Tmin. Tmax ray bằng trung bình Tmax + ${RAIL_MAX_OFFSET} °C.`,
+            ? `Air min is the lowest month and air max is the highest month. Rail min equals that air min. Rail max equals that air max + ${RAIL_MAX_OFFSET} °C.`
+            : `Tmin không khí là tháng thấp nhất, Tmax không khí là tháng cao nhất. Tmin ray bằng Tmin không khí. Tmax ray bằng Tmax không khí + ${RAIL_MAX_OFFSET} °C.`,
           table: {
             headers: en
-              ? ["Station", "Province", "Mean air min", "Mean air max", "Rail min", "Rail max"]
-              : ["Trạm", "Tỉnh", "KK trung bình thấp nhất", "KK trung bình cao nhất", "Ray thấp nhất", "Ray cao nhất"],
+              ? ["Station", "Province", "Lowest air", "Highest air", "Rail min", "Rail max"]
+              : ["Trạm", "Tỉnh", "KK thấp nhất", "KK cao nhất", "Ray thấp nhất", "Ray cao nhất"],
             rows: filtered.map((row) => {
               const temps = climateTemps(row);
               return [
@@ -904,8 +904,8 @@ function ClimateForm({
   const mins = monthNumbers(draft.min);
   const maxs = monthNumbers(draft.max);
   const ready = mins.every(Number.isFinite) && maxs.every(Number.isFinite);
-  const airMin = ready ? mins.reduce((sum, value) => sum + value, 0) / 12 : NaN;
-  const airMax = ready ? maxs.reduce((sum, value) => sum + value, 0) / 12 : NaN;
+  const airMin = ready ? Math.min(...mins) : NaN;
+  const airMax = ready ? Math.max(...maxs) : NaN;
   const field = "mt-1 h-10 w-full rounded-lg border border-slate-300 px-2 font-mono text-sm";
   return (
     <form className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
@@ -952,8 +952,8 @@ function ClimateForm({
       <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
         {ready
           ? (en
-            ? `Mean air min = ${fmt(airMin)} °C. Mean air max = ${fmt(airMax)} °C. Rail min = ${fmt(airMin)} °C. Rail max = ${fmt(airMax)} + ${RAIL_MAX_OFFSET} = ${fmt(airMax + RAIL_MAX_OFFSET)} °C.`
-            : `Tmin không khí = trung bình 12 tháng = ${fmt(airMin)} °C. Tmax không khí = ${fmt(airMax)} °C. Tmin ray = ${fmt(airMin)} °C. Tmax ray = ${fmt(airMax)} + ${RAIL_MAX_OFFSET} = ${fmt(airMax + RAIL_MAX_OFFSET)} °C.`)
+            ? `Lowest air = ${fmt(airMin)} °C. Highest air = ${fmt(airMax)} °C. Rail min = ${fmt(airMin)} °C. Rail max = ${fmt(airMax)} + ${RAIL_MAX_OFFSET} = ${fmt(airMax + RAIL_MAX_OFFSET)} °C.`
+            : `Tmin không khí = thấp nhất = ${fmt(airMin)} °C. Tmax không khí = cao nhất = ${fmt(airMax)} °C. Tmin ray = ${fmt(airMin)} °C. Tmax ray = ${fmt(airMax)} + ${RAIL_MAX_OFFSET} = ${fmt(airMax + RAIL_MAX_OFFSET)} °C.`)
           : (en ? "Enter all 12 months. Rail temperatures are calculated from them." : "Nhập đủ 12 tháng. Nhiệt độ ray và nhiệt độ khóa lấy từ các số này.")}
       </p>
       <div className="mt-3 flex gap-2">
@@ -1014,8 +1014,8 @@ function ClimateSection({
         <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
           <span className="font-bold">2.</span>{" "}
           {en
-            ? `The year view shows the mean of 12 months. Rail min equals the mean air min. Rail max equals the mean air max + ${RAIL_MAX_OFFSET} °C.`
-            : `Bảng theo năm lấy trung bình 12 tháng. Nhiệt độ ray thấp nhất bằng trung bình Tmin; cao nhất bằng trung bình Tmax + ${RAIL_MAX_OFFSET} °C.`}
+            ? `The year view shows the lowest and highest month. Rail min equals the lowest air temperature. Rail max equals the highest air temperature + ${RAIL_MAX_OFFSET} °C.`
+            : `Bảng theo năm lấy nhiệt độ không khí thấp nhất và cao nhất. Nhiệt độ ray thấp nhất bằng Tmin; cao nhất bằng Tmax + ${RAIL_MAX_OFFSET} °C.`}
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="min-w-0 grow basis-56 text-xs font-semibold text-slate-700">
@@ -1077,7 +1077,7 @@ function ClimateSection({
                 <th className="px-3 py-2.5" rowSpan={2}>{en ? "Station" : "Trạm"}</th>
                 <th className="px-3 py-2.5" rowSpan={2}>{en ? "Province" : "Tỉnh"}</th>
                 <th className="border-l border-slate-200 px-3 py-2 text-center" colSpan={2}>
-                  {en ? "Air temperature (°C) — mean of 12 months" : "Nhiệt độ không khí (°C) — trung bình 12 tháng"}
+                  {en ? "Air temperature (°C) — lowest and highest" : "Nhiệt độ không khí (°C) — thấp nhất và cao nhất"}
                 </th>
                 <th className="border-l border-emerald-200 bg-emerald-50 px-3 py-2 text-center text-emerald-900" colSpan={2}>
                   {en ? "Rail temperature (°C)" : "Nhiệt độ ray (°C)"}
@@ -1086,16 +1086,16 @@ function ClimateSection({
               </tr>
               <tr className="border-b border-slate-200">
                 <th className="border-l border-slate-200 px-3 py-2 text-right font-semibold text-sky-800">
-                  {en ? "Mean min" : "Trung bình thấp nhất"}
+                  {en ? "Lowest" : "Thấp nhất"}
                 </th>
                 <th className="px-3 py-2 text-right font-semibold text-rose-700">
-                  {en ? "Mean max" : "Trung bình cao nhất"}
+                  {en ? "Highest" : "Cao nhất"}
                 </th>
                 <th className="border-l border-emerald-200 bg-emerald-50 px-3 py-2 text-right font-semibold text-sky-900">
-                  {en ? "Min (= mean air min)" : "Thấp nhất (= Tkk trung bình)"}
+                  {en ? "Min (= lowest air)" : "Thấp nhất (= Tkk thấp nhất)"}
                 </th>
                 <th className="bg-emerald-50 px-3 py-2 text-right font-semibold text-rose-800">
-                  {en ? `Max (= mean air max + ${RAIL_MAX_OFFSET})` : `Cao nhất (= Tkk trung bình + ${RAIL_MAX_OFFSET})`}
+                  {en ? `Max (= highest air + ${RAIL_MAX_OFFSET})` : `Cao nhất (= Tkk cao nhất + ${RAIL_MAX_OFFSET})`}
                 </th>
               </tr>
             </thead>
@@ -1131,7 +1131,7 @@ function ClimateSection({
         <p className="text-xs text-slate-500">
           {monthly
             ? (en ? "Monthly values from QCVN (12 months). Rail min = air min of month; rail max = air max of month + 20 °C." : "Giá trị theo 12 tháng từ QCVN. Ray thấp nhất = không khí thấp nhất của tháng; ray cao nhất = không khí cao nhất của tháng + 20 °C.")
-            : (en ? "Year columns are the mean of 12 months. Rail min equals the mean air min. Rail max equals the mean air max + 20 °C." : "Cột năm là trung bình 12 tháng. Ray thấp nhất bằng trung bình Tmin. Ray cao nhất bằng trung bình Tmax cộng 20 °C.")}
+            : (en ? "Year columns are the lowest and highest month. Rail min equals the lowest air temperature. Rail max equals the highest air temperature + 20 °C." : "Cột năm là nhiệt độ không khí thấp nhất và cao nhất. Ray thấp nhất bằng Tmin. Ray cao nhất bằng Tmax cộng 20 °C.")}
         </p>
         <div className="flex items-center gap-2">
           <button type="button" disabled={pageIndex <= 0} onClick={() => setPage((p) => Math.max(0, p - 1))}
