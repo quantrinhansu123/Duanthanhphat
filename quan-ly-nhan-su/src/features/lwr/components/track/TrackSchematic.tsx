@@ -31,6 +31,7 @@ interface TrackSchematicProps {
   onReloadSymbols: () => void;
   onPlacement: (placement: TrackPlacement | TrackPlacement[]) => boolean;
   onRemove: (id: string) => void;
+  readOnly?: boolean;
   onExtend: (count: number, line: string) => boolean;
   onPlan: (line: string, start: string, end: string) => boolean;
   onClearPlan: (line: string) => boolean;
@@ -62,6 +63,7 @@ export function TrackSchematic({
   onReloadSymbols,
   onPlacement,
   onRemove,
+  readOnly = false,
   onExtend,
   onPlan,
   onClearPlan,
@@ -234,6 +236,7 @@ export function TrackSchematic({
 
   return (
     <section className="space-y-3" aria-label="Bố trí công trình trên tuyến">
+      <fieldset disabled={readOnly} className="contents">
       <form className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border bg-white p-4" onSubmit={(e) => {
         e.preventDefault();
         if (onPlan(planLine, planFrom, planTo)) {
@@ -361,11 +364,13 @@ export function TrackSchematic({
           )))}
         </ul>
       </form>
+      </fieldset>
 
       <TrackMapCanvas layout={layout}>
-        {children({ placements: layout.placements, symbols, editingPlacementId: editingId, onEditPlacement: edit, onRemovePlacement: removePlacement })}
+        {children({ placements: layout.placements, symbols, editingPlacementId: editingId, onEditPlacement: readOnly ? () => {} : edit, onRemovePlacement: readOnly ? () => {} : removePlacement })}
       </TrackMapCanvas>
 
+      <fieldset disabled={readOnly} className="contents">
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -423,6 +428,8 @@ export function TrackSchematic({
           </p>
         </form>
       </div>
+
+      </fieldset>
 
       <StructureLegend layout={layout} symbols={symbols} />
     </section>

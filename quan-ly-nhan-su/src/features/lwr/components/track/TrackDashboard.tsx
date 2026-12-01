@@ -66,6 +66,7 @@ import type { StressSaveResult } from "./StressReleaseCalculator";
 import { WeldJointPanel } from "./WeldJointPanel";
 import { TrackPrint } from "./TrackPrint";
 import SelectMenu from "@/components/SelectMenu";
+import { useAccess } from "@/lib/useAccess";
 import { loadProjects } from "@/lib/projectsDb";
 import type { Project } from "@/data/projects";
 
@@ -126,6 +127,9 @@ export function TrackDashboard({ initialCellId = DEFAULT_CELL_ID }: TrackDashboa
 }
 
 function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, projects = [], onAssigned }: TrackDashboardProps & { project?: Project; projects?: Project[]; onAssigned?: (projectId: string) => void }) {
+  const { can } = useAccess();
+  /** Tài khoản chỉ có quyền xem: vẫn mở được form chi tiết nhưng khóa mọi thao tác sửa. */
+  const readOnly = !can("lwr-track-map", "edit");
   const projectId = project?.id;
   const storageKey = projectId ? `${TRACK_LAYOUT_STORAGE_KEY}:${projectId}` : TRACK_LAYOUT_STORAGE_KEY;
   const [selectedId, setSelectedId] = useState(initialCellId);
@@ -950,11 +954,11 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 <option value="">Chọn dự án để gán…</option>
                 {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
-              <button type="button" onClick={() => void assignToProject(assignTo)} disabled={!assignTo || !ready} className="rounded border border-amber-400 bg-white px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50">Gán dự án</button>
+              <button type="button" onClick={() => void assignToProject(assignTo)} disabled={!assignTo || !ready || readOnly} className="rounded border border-amber-400 bg-white px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50">Gán dự án</button>
             </>
           )}
-          <button type="button" onClick={() => void renumberAll()} disabled={!ready} className="rounded border bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50" title="Đánh số lại TT/TP/HT/HP, 1→n từng dải ray theo trình tự thi công">Đánh số lại TT/TP/HT/HP</button>
-          <button type="button" onClick={() => void saveAll()} disabled={savingAll || !ready} className="rounded bg-[#0047AB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" onClick={() => void renumberAll()} disabled={!ready || readOnly} className="rounded border bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50" title="Đánh số lại TT/TP/HT/HP, 1→n từng dải ray theo trình tự thi công">Đánh số lại TT/TP/HT/HP</button>
+          <button type="button" onClick={() => void saveAll()} disabled={savingAll || !ready || readOnly} className="rounded bg-[#0047AB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {savingAll ? "Đang lưu…" : "Lưu sơ đồ"}
           </button>
         </span>
@@ -987,6 +991,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             void reloadSymbols();
           }}
           onPlacement={savePlacement}
+          readOnly={readOnly}
           onRemove={(id) => {
             commit({ ...layout, placements: layout.placements.filter((item) => item.id !== id) });
           }}
@@ -1111,7 +1116,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             selectedId={cell?.id ?? ""}
             onSelect={selectCell}
             onSelectJoint={selectJoint}
-            onAppend={(rowKey, from, to, temps) => {
+            onAppend={readOnly ? undefined : (rowKey, from, to, temps) => {
               const start = parseChainage(from);
               const end = parseChainage(to);
               if (start === null || end === null || end <= start) {
@@ -1177,7 +1182,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 return false;
               }
             }}
-            onRemove={(cellId) => {
+            onRemove={readOnly ? undefined : (cellId) => {
               try {
                 const nextRows = removeShortRail(layout.rows, cellId);
                 if (!commit({ ...layout, rows: nextRows })) return;
@@ -1203,6 +1208,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 joint={joints.find(item => item.id === selectedJoint.id) ?? selectedJoint}
                 journalWelds={journalWelds}
                 onLink={(weldId) => {
+                  if (readOnly) return;
                   const links = { ...layout.jointWeldLinks };
                   if (weldId && Object.entries(links).some(([id, ids]) => id !== selectedJoint.id && ids.includes(weldId))) { setError("Nhật ký này đã gắn với mối hàn khác. Tháo liên kết cũ trước khi chuyển."); return; }
                   links[selectedJoint.id] = weldId ? [weldId] : [];
@@ -1216,6 +1222,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 cell={cell}
                 savedParams={cell.stress ?? coveringRail?.params}
                 longRailCode={coveringRail?.code}
+                readOnly={readOnly}
                 trackSide={layout.rows.find(row => row.cells.some(item => item.id === cell.id))?.rail === "Ray phải" ? "RIGHT" : "LEFT"}
                 onClose={() => setDetailOpen(false)}
                 onPrev={() => step(-1)}

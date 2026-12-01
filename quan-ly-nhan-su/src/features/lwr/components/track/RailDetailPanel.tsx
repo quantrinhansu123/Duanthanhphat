@@ -81,6 +81,7 @@ export function RailDetailPanel({
   onChange,
   onSaveParams,
   onRemove,
+  readOnly = false,
   savedParams,
   longRailCode,
 }: {
@@ -95,8 +96,10 @@ export function RailDetailPanel({
   onChange: (patch: RailCellPatch) => boolean;
   onSaveParams?: (params: StressInput) => StressSaveResult | boolean | void;
   onRemove?: () => boolean | void;
+  /** Chỉ xem: khóa mọi ô nhập, ẩn nút xóa. */
+  readOnly?: boolean;
 }) {
-  const content = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLFieldSetElement>(null);
   const [calculatorInput, setCalculatorInput] = useState<{ cellId: string; input: StressInput } | null>(null);
   const length = railCellLengthMetres(cell) ?? 0;
   const detail = detailForCell(cell);
@@ -247,7 +250,7 @@ export function RailDetailPanel({
           <div className="flex gap-2">
             <button type="button" onClick={onPrev} aria-label="Đoạn trước" className="rounded-lg border p-2"><ChevronLeft className="size-5" /></button>
             <button type="button" onClick={onNext} aria-label="Đoạn tiếp" className="rounded-lg border p-2"><ChevronRight className="size-5" /></button>
-            {onRemove && cell.placed && !cell.released && (
+            {onRemove && !readOnly && cell.placed && !cell.released && (
               <button
                 type="button"
                 onClick={() => {
@@ -278,7 +281,7 @@ export function RailDetailPanel({
             </button>
           ))}
         </div>
-        <div ref={content} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
+        <fieldset ref={content} disabled={readOnly} className="m-0 min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain border-0 p-3">
           {view === "giai-toa" && (<>
           <StressReleaseCalculator
             compact
@@ -514,7 +517,7 @@ export function RailDetailPanel({
           {fieldError ? (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">{fieldError}</p>
           ) : null}
-        </div>
+        </fieldset>
       </div>
     </aside>
   );
