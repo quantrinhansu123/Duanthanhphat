@@ -477,7 +477,7 @@ Nội dung thiết bị (2.2) và mục 3 đã sửa tay trong các ngày này s
                           onChange={(e) => setD((cur) => ({ ...cur, [key]: changePeriodWeather(cur[key], e.target.checked ? opt : "") }))}
                           className="size-4 accent-[#0047AB]"
                         />
-                        {opt}
+                        {key === "toi" && opt === "Nắng" ? "Không mưa" : opt}
                       </label>
                     ))}
                   </div>
