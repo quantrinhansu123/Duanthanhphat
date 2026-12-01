@@ -796,6 +796,10 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
       setSelectedJoint(null);
       setDetailOpen(true);
     });
+    // Màn nhỏ: panel nằm dưới sơ đồ; nếu đã mở sẵn thì effect mở-lần-đầu không cuộn → bấm ray "không thấy gì".
+    if (!window.matchMedia("(min-width: 1280px)").matches) {
+      requestAnimationFrame(() => detailContainer.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    }
   }, []);
 
   const selectLongRail = useCallback((id: string | null) => {
