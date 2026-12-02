@@ -484,7 +484,10 @@ export default function AppShell({ tab }: AppShellProps) {
                   Bạn chỉ có quyền xem chức năng này.
                 </div>
                 {/* fieldset disabled khóa mọi ô nhập và nút bấm bên trong */}
-                <fieldset disabled className="min-w-0 border-0 p-0 m-0"><DeleteGuard active={!canDelete}>{content}</DeleteGuard></fieldset>
+                {current === "lwr-track-map"
+                  /* Track map tự khóa ô nhập/xóa theo quyền (readOnly) nhưng vẫn cho bấm ray để xem chi tiết */
+                  ? <DeleteGuard active={!canDelete}>{content}</DeleteGuard>
+                  : <fieldset disabled className="min-w-0 border-0 p-0 m-0"><DeleteGuard active={!canDelete}>{content}</DeleteGuard></fieldset>}
               </>
             )
           ) : (
