@@ -1,6 +1,7 @@
 import { useState } from "react";
+import RowActionsMenu from "@/components/RowActionsMenu";
 import { cantBeta } from "../lib/tb15-ground";
-import { activeDeltaH, draftForGauge, gaugeNumbers, saveGaugeProfile, type GaugeDraft, type GaugeMm } from "../lib/tb15-gauge";
+import { activeDeltaH, deleteGaugeProfile, draftForGauge, GAUGE_STANDARD, gaugeNumbers, saveGaugeProfile, type GaugeDraft, type GaugeMm } from "../lib/tb15-gauge";
 
 function fmt(n: number, digits = 4) {
   return n.toLocaleString("vi-VN", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
@@ -33,6 +34,13 @@ export function Tb15GaugeTable({
     setSaved(en
       ? `Saved. Δh is ${draft.deltaH1435 || "0"} mm for 1,435 and ${draft.deltaH1000 || "0"} mm for 1,000.`
       : `Đã lưu. Δh khổ 1.435 mm là ${draft.deltaH1435 || "0"} mm, khổ 1.000 mm là ${draft.deltaH1000 || "0"} mm.`);
+  }
+
+  function removeSaved() {
+    if (!window.confirm(en ? "Delete the saved gauge profile and restore defaults?" : "Xóa cấu hình khổ ray đã lưu và khôi phục mặc định?")) return;
+    deleteGaugeProfile();
+    onChange(GAUGE_STANDARD);
+    setSaved(en ? "Saved profile deleted; defaults restored." : "Đã xóa cấu hình lưu; khôi phục giá trị mặc định.");
   }
 
   function patch(partial: Partial<GaugeDraft>) {
@@ -159,6 +167,10 @@ export function Tb15GaugeTable({
         )}
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button type="button" onClick={save} className="h-9 rounded-lg bg-[#0047AB] px-4 text-sm font-semibold text-white">{en ? "Save" : "Lưu"}</button>
+          <RowActionsMenu
+            label={en ? "Gauge profile actions" : "Thao tác cấu hình khổ ray"}
+            actions={[{ label: en ? "Delete saved profile" : "Xóa cấu hình đã lưu", danger: true, onSelect: removeSaved }]}
+          />
           {saved ? <p className="text-sm">{saved}</p> : null}
         </div>
       </div>

@@ -91,3 +91,7 @@ export function loadGaugeProfile(): GaugeProfile | null {
 export function saveGaugeProfile(profile: GaugeProfile) {
   window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
 }
+
+export function deleteGaugeProfile() {
+  window.localStorage.removeItem(PROFILE_KEY);
+}

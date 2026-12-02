@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { MagnifyingGlass } from "@/components/icons";
+import RowActionsMenu from "@/components/RowActionsMenu";
 import { useAccess } from "@/lib/useAccess";
 import { TB15_SEED } from "@/lib/tb15CatalogSeed";
 import { invalidateTb15CatalogCache, loadTb15CatalogBundle } from "@/lib/tb15CatalogClient";
@@ -12,6 +13,7 @@ import { cantBeta } from "../lib/tb15-ground";
 import { Tb15AxleEditor } from "./Tb15AxleEditor";
 import { Tb15GaugeTable } from "./Tb15GaugeTable";
 import { Tb15SheetPrint, type Tb15PrintPage } from "./Tb15SheetPrint";
+import { Tb15CatalogTable } from "./Tb15CatalogTable";
 
 const RAIL_MAX_OFFSET = 20;
 const PAGE = 40;
@@ -108,7 +110,7 @@ function loaiDuong(v: unknown, en: boolean) {
   return "—";
 }
 
-const INPUT_CATALOGS = ["loai_ray", "mac_thep", "ket_cau_duong", "do_cung_goi", "on_dinh_nen", "mo_men_can", "so_do_tai"] as const;
+const INPUT_CATALOGS = ["loai_ray", "mac_thep", "ket_cau_duong", "do_cung_goi", "on_dinh_nen", "mo_men_can", "he_so_tai", "so_do_tai"] as const;
 
 const SECTIONS = [
   { id: "A", title: "A. Thông số về nhiệt độ và tính toán nhiệt độ khoá đường theo từng vùng của Việt Nam" },
@@ -118,23 +120,6 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
-
-/** A.0.2-1 — hệ số tốc độ α. */
-const A021_ROWS = [
-  { tocDo: "v ≤ 160 km/h", dien: "0,6v / 100", diesel: "0,4v / 100" },
-  { tocDo: "v > 160 km/h", dien: "1,0", diesel: "1,0" },
-] as const;
-
-/** A.0.2-2 — hệ số lực ngang f. */
-const A022_COLS = [
-  { nhan: "Đường thẳng", f: 1.25 },
-  { nhan: "R = 300 m", f: 2.0 },
-  { nhan: "R = 400 m", f: 1.8 },
-  { nhan: "R = 500 m", f: 1.7 },
-  { nhan: "R = 600 m", f: 1.6 },
-  { nhan: "R = 800–2000 m", f: 1.45 },
-  { nhan: "R ≥ 2000 m", f: 1.3 },
-] as const;
 
 /** Bảng 12 tháng: không khí thấp nhất (A.6) và cao nhất (A.5) cho từng trạm. */
 function ClimateMonthTable({ rows, en, actions }: { rows: ClimateRow[]; en: boolean; actions?: (row: ClimateRow) => ReactNode }) {
@@ -216,6 +201,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
     do_cung_goi: TB15_SEED.do_cung_goi,
     on_dinh_nen: TB15_SEED.on_dinh_nen,
     mo_men_can: TB15_SEED.mo_men_can,
+    he_so_tai: TB15_SEED.he_so_tai,
     so_do_tai: TB15_SEED.so_do_tai,
   });
   async function reloadClimate() {
@@ -224,7 +210,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Không tải được bảng khí hậu.");
     const next = toClimate(Array.isArray(data.rows) ? data.rows : []);
-    if (next.length) setRows(next);
+    setRows(next);
   }
 
   useEffect(() => {
@@ -322,7 +308,7 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
         const next = { ...prev };
         for (const key of INPUT_CATALOGS) {
           const rows = bundle[key]?.rows;
-          if (rows?.length) next[key] = rows;
+          if (Array.isArray(rows)) next[key] = rows;
         }
         return next;
       });
@@ -456,15 +442,19 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
           {
             heading: en ? "Speed factor α — A.0.2-1" : "Hệ số tốc độ α — A.0.2-1",
             table: {
-              headers: [en ? "Speed" : "Tốc độ", en ? "Electric" : "Điện", "Diesel"],
-              rows: A021_ROWS.map((row) => [row.tocDo, row.dien, row.diesel]),
+              headers: [en ? "Rule" : "Nhãn", en ? "Speed range (km/h)" : "Khoảng tốc độ (km/h)", en ? "Traction" : "Sức kéo", en ? "Factor" : "Hệ số", en ? "Note" : "Ghi chú"],
+              rows: speedFactors.map((row) => [
+                String(row.nhan ?? "—"),
+                `${row.v_min_kmh == null ? "—" : num(row.v_min_kmh, 2)} – ${row.v_max_kmh == null ? "∞" : num(row.v_max_kmh, 2)}`,
+                String(row.loai_keo ?? "—"), num(row.he_so, 4), String(row.ghi_chu ?? "—"),
+              ]),
             },
           },
           {
             heading: en ? "Lateral factor f — A.0.2-2" : "Hệ số lực ngang f — A.0.2-2",
             table: {
-              headers: A022_COLS.map((col) => col.nhan),
-              rows: [A022_COLS.map((col) => fmt(col.f, 2))],
+              headers: [en ? "Radius rule" : "Điều kiện bán kính", "f"],
+              rows: lateralFactors.map((row) => [String(row.nhan ?? (Number(row.r_tu_m) ? `R ≥ ${num(row.r_tu_m, 0)} m` : "Đường thẳng")), num(row.he_so, 4)]),
             },
           },
         ],
@@ -511,6 +501,10 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
   const macThep = catalogs.mac_thep ?? [];
   const onDinh = catalogs.on_dinh_nen ?? [];
   const moMen = catalogs.mo_men_can ?? [];
+  const speedFactors = (catalogs.he_so_tai ?? []).filter((row) => row.loai === "van_toc");
+  const lateralFactors = (catalogs.he_so_tai ?? [])
+    .filter((row) => row.loai === "luc_ngang")
+    .sort((a, b) => Number(a.r_tu_m ?? 0) - Number(b.r_tu_m ?? 0));
   const soDoTai = catalogs.so_do_tai ?? [];
   const show = (id: SectionId) => section === id;
 
@@ -597,188 +591,42 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
             title={en ? "1. Appendix C — Rail section properties" : "1. Phụ lục C — Thông số mặt cắt ray thường dùng"}
             note={en ? "K, E and α come from the rail catalog and feed the strength check." : "K, E và α lấy từ danh mục loại ray và được đưa vào kiểm tra cường độ."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[64rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Rail" : "Loại ray"}</th>
-                    <th className="px-3 py-2 text-right">{en ? "Wear (mm)" : "Độ mòn (mm)"}</th>
-                    <th className="px-3 py-2 text-right">F (mm²)</th>
-                    <th className="px-3 py-2 text-right">W_đỉnh</th>
-                    <th className="px-3 py-2 text-right">W_đế</th>
-                    <th className="px-3 py-2 text-right">I_x</th>
-                    <th className="px-3 py-2 text-right">I_y</th>
-                    <th className="px-3 py-2 text-right">K</th>
-                    <th className="px-3 py-2 text-right">E (MPa)</th>
-                    <th className="px-3 py-2 text-right">α (1/°C)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loaiRay.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{num(r.loai_kg_m, 0)} kg/m</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.do_mon_mm, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.f_mm2, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.w_dau_mm3, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.w_day_mm3, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.i_x_mm4, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.i_y_mm4, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.k_an_toan, 2)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.e_mpa, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.alpha, 7)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="loai_ray" rows={loaiRay} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, loai_ray: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "1b. Steel yield strength σ_s — Table 3.2.4" : "1b. Cường độ chảy σ_s của thép ray — Bảng 3.2.4"}
             note={en ? "[σ] is the value stored on the steel grade." : "[σ] lấy từ số đã lưu theo mác thép."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[32rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Grade" : "Mác thép"}</th>
-                    <th className="px-3 py-2 text-right">σ_s (MPa)</th>
-                    <th className="px-3 py-2 text-right">[σ] (MPa)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {macThep.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{String(r.mac_thep ?? "—")}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.sigma_s_mpa, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.sigma_cho_phep_mpa, 2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="mac_thep" rows={macThep} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, mac_thep: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "2. Longitudinal resistance r (3.2.2) and equivalent lateral resistance Q (3.2.3)" : "2. Sức cản dọc r (điều 3.2.2) và sức cản ngang tương đương Q (bảng 3.2.3)"}
             note={en ? "r is the plateau value. Q is Table 3.2.3, kN/m, from the track-structure catalog." : "r là giá trị cao nguyên. Q là bảng 3.2.3, kN/m, lấy từ danh mục kết cấu đường."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Option" : "Phương án"}</th>
-                    <th className="px-3 py-2">{en ? "Track" : "Loại đường"}</th>
-                    <th className="px-3 py-2 text-right">r không tải</th>
-                    <th className="px-3 py-2 text-right">r có tải</th>
-                    <th className="px-3 py-2 text-right">Q (kN/m)</th>
-                    <th className="px-3 py-2 text-right">a (m)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {ketCau.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{String(r.ten ?? "—")}</td>
-                      <td className="px-3 py-2">{loaiDuong(r.loai_duong, en)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.r_khong_tai, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.r_co_tai, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.q_kn_m, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.cu_ly_nut_a_m, 3)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="ket_cau_duong" rows={ketCau} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, ket_cau_duong: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "3. Rail seat stiffness D (A.0.3)" : "3. Độ cứng gối ray D (A.0.3)"}
             note={en ? "u = D/a · used for foundation modulus." : "u = D/a — dùng tính module đàn hồi nền ray."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[32rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Option" : "Phương án"}</th>
-                    <th className="px-3 py-2">{en ? "Track" : "Loại đường"}</th>
-                    <th className="px-3 py-2 text-right">{en ? "Pad (kN/mm)" : "Đệm (kN/mm)"}</th>
-                    <th className="px-3 py-2 text-right">D (kN/mm)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {doCung.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{String(r.phuong_an ?? "—")}</td>
-                      <td className="px-3 py-2">{loaiDuong(r.loai_duong, en)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.dem_kn_mm, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{num(r.d_kn_mm, 1)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="do_cung_goi" rows={doCung} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, do_cung_goi: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "4. Lateral ballast resistance — Table B.0.4-1" : "4. Sức cản ngang nền đá — Bảng B.0.4-1"}
             note={en ? "q = q₀ − B y^Z + C y^(1/N)" : "q = q₀ − B·y^Z + C·y^(1/N)  (B.0.4-3)"}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Sleeper" : "Loại tà vẹt"}</th>
-                    <th className="px-3 py-2">{en ? "Layout" : "Bố trí"}</th>
-                    <th className="px-3 py-2 text-right">q₀</th>
-                    <th className="px-3 py-2 text-right">B</th>
-                    <th className="px-3 py-2 text-right">Z</th>
-                    <th className="px-3 py-2 text-right">C</th>
-                    <th className="px-3 py-2 text-right">N</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {onDinh.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{String(r.loai_ta_vet ?? "—")}</td>
-                      <td className="px-3 py-2">{String(r.bo_tri ?? "—")}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.q0, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.b_hs, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.z_hs, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.c_hs, 1)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.n_hs, 1)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="on_dinh_nen" rows={onDinh} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, on_dinh_nen: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "5. Fastener resistance moment — Table B.0.4-2" : "5. Mô men cản phụ kiện — Bảng B.0.4-2"}
             note={en ? "M = H · β^(1/μ)" : "M = H · β^(1/μ)  (B.0.4-4)"}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[28rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Fastener" : "Loại phụ kiện"}</th>
-                    <th className="px-3 py-2 text-right">H (N·cm/cm)</th>
-                    <th className="px-3 py-2 text-right">μ</th>
-                    <th className="px-3 py-2 text-right">ψ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {moMen.map((r) => (
-                    <tr key={String(r.id)} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{String(r.loai_phu_kien ?? "—")}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.h_ncm_cm, 0)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.mu, 2)}</td>
-                      <td className="px-3 py-2 text-right font-mono">{num(r.psi, 4)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="mo_men_can" rows={moMen} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, mo_men_can: next }))} />
           </RefBlock>
         </div>
       )}
@@ -799,54 +647,16 @@ export default function CwrInputParams({ en = false }: { en?: boolean }) {
           </RefBlock>
           <RefBlock
             title={en ? "1. Speed coefficient α — Table A.0.2-1" : "1. Hệ số tốc độ α — Bảng A.0.2-1"}
-            note={en ? "P_d = (1+α)·P_j · v = design speed (km/h)." : "P_d = (1+α)·P_j · v là tốc độ thiết kế (km/h)."}
+            note={en ? "P_d = (1+α)·P_j · factors are read from the editable input catalog." : "P_d = (1+α)·P_j · hệ số lấy từ danh mục đầu vào có thể chỉnh sửa."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[28rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2">{en ? "Speed" : "Tốc độ"}</th>
-                    <th className="px-3 py-2 text-right">{en ? "Electric" : "Sức kéo điện"}</th>
-                    <th className="px-3 py-2 text-right">{en ? "Diesel" : "Sức kéo diesel"}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {A021_ROWS.map((r) => (
-                    <tr key={r.tocDo} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium">{r.tocDo}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{r.dien}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold">{r.diesel}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="he_so_tai" rows={speedFactors} initialValues={{ loai: "van_toc" }} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, he_so_tai: next }))} />
           </RefBlock>
 
           <RefBlock
             title={en ? "2. Lateral force coefficient f — Table A.0.2-2" : "2. Hệ số lực ngang f — Bảng A.0.2-2"}
-            note={en ? "Between two radius steps, use the smaller f." : "R nằm giữa hai mốc: lấy hệ số của mốc nhỏ hơn."}
+            note={en ? "Factors are read from the editable input catalog." : "Hệ số lấy từ danh mục đầu vào có thể chỉnh sửa."}
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <tr className="border-b border-slate-200">
-                    {A022_COLS.map((c) => (
-                      <th key={c.nhan} className="px-3 py-2 text-center">{c.nhan}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="hover:bg-slate-50">
-                    {A022_COLS.map((c) => (
-                      <td key={c.nhan} className="px-3 py-3 text-center font-mono text-base font-bold text-[#0047AB]">
-                        {fmt(c.f, 2)}
-                      </td>
-                    ))}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <Tb15CatalogTable catalogKey="he_so_tai" rows={lateralFactors} initialValues={{ loai: "luc_ngang" }} canEdit={canEdit} canDelete={canDelete} en={en} onRowsChanged={(next) => setCatalogs((current) => ({ ...current, he_so_tai: next }))} />
           </RefBlock>
         </div>
       )}
@@ -964,12 +774,15 @@ function ClimateForm({
   );
 }
 
-function RowActions({ en, canEdit, canDelete, onEdit, onDelete }: { en: boolean; canEdit: boolean; canDelete: boolean; onEdit: () => void; onDelete: () => void }) {
+function RowActions({ en, label, canEdit, canDelete, onEdit, onDelete }: { en: boolean; label: string; canEdit: boolean; canDelete: boolean; onEdit: () => void; onDelete: () => void }) {
   return (
-    <div className="flex gap-1">
-      {canEdit && <button type="button" onClick={onEdit} className="h-8 rounded-md border border-slate-300 px-2 text-xs font-semibold text-[#0047AB]">{en ? "Edit" : "Sửa"}</button>}
-      {canDelete && <button type="button" onClick={onDelete} className="h-8 rounded-md border border-red-200 px-2 text-xs font-semibold text-red-700">{en ? "Delete" : "Xóa"}</button>}
-    </div>
+    <RowActionsMenu
+      label={label}
+      actions={[
+        ...(canEdit ? [{ label: en ? "Edit" : "Sửa", onSelect: onEdit }] : []),
+        ...(canDelete ? [{ label: en ? "Delete" : "Xóa", danger: true, onSelect: onDelete }] : []),
+      ]}
+    />
   );
 }
 
@@ -1066,7 +879,7 @@ function ClimateSection({
 
       {monthly ? (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <ClimateMonthTable rows={visible} en={en} actions={(canEdit || canDelete) ? (row) => <RowActions en={en} canEdit={canEdit} canDelete={canDelete} onEdit={() => onEdit(row)} onDelete={() => onDelete(row)} /> : undefined} />
+          <ClimateMonthTable rows={visible} en={en} actions={(canEdit || canDelete) ? (row) => <RowActions en={en} label={`${en ? "Actions for" : "Thao tác trạm"} ${row.ten_tram}`} canEdit={canEdit} canDelete={canDelete} onEdit={() => onEdit(row)} onDelete={() => onDelete(row)} /> : undefined} />
         </div>
       ) : (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -1110,7 +923,7 @@ function ClimateSection({
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-rose-700">{fmtTemp(temps.airMax)}</td>
                     <td className="border-l border-emerald-100 bg-emerald-50/40 px-3 py-2 text-right font-mono font-semibold tabular-nums text-sky-900">{fmtTemp(temps.airMin)}</td>
                     <td className="bg-emerald-50/40 px-3 py-2 text-right font-mono font-semibold tabular-nums text-rose-800">{fmtTemp(temps.railMax)}</td>
-                    {(canEdit || canDelete) ? <td className="px-3 py-2"><RowActions en={en} canEdit={canEdit} canDelete={canDelete} onEdit={() => onEdit(r)} onDelete={() => onDelete(r)} /></td> : null}
+                    {(canEdit || canDelete) ? <td className="px-3 py-2 text-right"><RowActions en={en} label={`${en ? "Actions for" : "Thao tác trạm"} ${r.ten_tram}`} canEdit={canEdit} canDelete={canDelete} onEdit={() => onEdit(r)} onDelete={() => onDelete(r)} /></td> : null}
                   </tr>
                 );
               })}

@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import RowActionsMenu from "@/components/RowActionsMenu";
 import type { Tb15Row, Tb15Wheel } from "@/lib/tb15Catalogs";
+import { invalidateTb15CatalogCache } from "@/lib/tb15CatalogClient";
 import { useAccess } from "@/lib/useAccess";
 import { Tb15AxleDiagram } from "./Tb15AxleDiagram";
 
@@ -36,6 +38,7 @@ export function Tb15AxleEditor({
 }) {
   const { can } = useAccess();
   const canEdit = can("lwr-cong-thuc-tb10015", "edit");
+  const canDelete = can("lwr-cong-thuc-tb10015", "delete");
   const [schemeId, setSchemeId] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -114,12 +117,37 @@ export function Tb15AxleEditor({
       const list = await fetch("/api/tb15-catalogs/so_do_tai", { cache: "no-store" });
       const listed = await list.json();
       if (!list.ok || !Array.isArray(listed.rows)) throw new Error(listed.error || (en ? "Saved, but the list did not refresh." : "Đã lưu nhưng chưa tải lại danh sách."));
+      invalidateTb15CatalogCache();
       onSaved(listed.rows);
       const savedId = String(data.row?.id ?? schemeId);
       setSchemeId(savedId);
       setStatus(en ? "Saved. The check sheet can select this scheme." : "Đã lưu. Tab Kiểm toán nền đường chọn sơ đồ này để tính.");
     } catch (e) {
       setStatus(e instanceof Error ? e.message : (en ? "Could not save." : "Không lưu được sơ đồ."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeScheme() {
+    if (!schemeId || !canDelete) return;
+    const selected = schemes.find((item) => String(item.id) === schemeId);
+    if (!window.confirm(`${en ? "Delete scheme" : "Xóa sơ đồ tải"} ${String(selected?.ten ?? name)}?`)) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      const response = await fetch(`/api/tb15-catalogs/so_do_tai?id=${encodeURIComponent(schemeId)}`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || (en ? "Could not delete scheme." : "Không xóa được sơ đồ."));
+      const list = await fetch("/api/tb15-catalogs/so_do_tai", { cache: "no-store" });
+      const listed = await list.json();
+      if (!list.ok || !Array.isArray(listed.rows)) throw new Error(listed.error || (en ? "Deleted, but the list did not refresh." : "Đã xóa nhưng chưa tải lại danh sách."));
+      invalidateTb15CatalogCache();
+      onSaved(listed.rows);
+      loadScheme("");
+      setStatus(en ? "Scheme deleted." : "Đã xóa sơ đồ tải.");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : (en ? "Could not delete scheme." : "Không xóa được sơ đồ."));
     } finally {
       setBusy(false);
     }
@@ -185,14 +213,15 @@ export function Tb15AxleEditor({
                   />
                 </td>
                 <td className="px-3 py-2 text-right">
-                  <button
-                    type="button"
-                    disabled={axles.length <= 1}
-                    onClick={() => setAxles((current) => current.filter((_, i) => i !== index))}
-                    className="text-sm font-semibold text-rose-700 disabled:opacity-40"
-                  >
-                    {en ? "Remove" : "Xóa"}
-                  </button>
+                  <RowActionsMenu
+                    label={`${en ? "Actions for axle" : "Thao tác trục"} ${index + 1}`}
+                    actions={[{
+                      label: en ? "Remove axle" : "Xóa trục",
+                      danger: true,
+                      disabled: axles.length <= 1,
+                      onSelect: () => setAxles((current) => current.filter((_, i) => i !== index)),
+                    }]}
+                  />
                 </td>
               </tr>
             ))}
@@ -216,6 +245,17 @@ export function Tb15AxleEditor({
         >
           {busy ? (en ? "Saving…" : "Đang lưu…") : (en ? "Save scheme" : "Lưu sơ đồ")}
         </button>
+        {canDelete && schemeId && (
+          <RowActionsMenu
+            label={`${en ? "Actions for scheme" : "Thao tác sơ đồ"} ${name || schemeId}`}
+            actions={[{
+              label: en ? "Delete scheme" : "Xóa sơ đồ",
+              danger: true,
+              disabled: busy,
+              onSelect: () => void removeScheme(),
+            }]}
+          />
+        )}
       </div>
       {status && <p className="text-sm text-slate-700">{status}</p>}
       <Tb15AxleDiagram
