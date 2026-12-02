@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useMemo, useState } from "react";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 import { useReportFilters } from "@/contexts/ReportFilterContext";
 import { useWeldReportData } from "@/hooks/useWeldReportData";
 import { filterWeldReportRows, resolveWeldTestStatus, type WeldReportRow } from "@/lib/weldReportData";
@@ -84,16 +85,8 @@ function buildYearReportRows(rows: WeldReportRow[]) {
   return { years: [...years.values()], byProject: [...projects.values()], byPersonnel: [...personnel.values()] };
 }
 
-function fmt(n: number) {
-  return n.toLocaleString("vi-VN");
-}
-
-function pct(part: number, total: number) {
-  if (total <= 0) return "—";
-  return `${((part / total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
-}
-
 function YearSummaryTable({ rows }: { rows: TongMoiHanNamRow[] }) {
+  const { fmt, pct } = useDisplayFormat();
   const sorted = useMemo(
     () => [...rows].sort((a, b) => b.nam - a.nam),
     [rows],
@@ -157,6 +150,7 @@ function YearSummaryTable({ rows }: { rows: TongMoiHanNamRow[] }) {
 }
 
 function ProjectYearTable({ rows }: { rows: TongMoiHanNamDuAnRow[] }) {
+  const { fmt, pct } = useDisplayFormat();
   const sorted = useMemo(
     () => [...rows].sort((a, b) => b.nam - a.nam || a.du_an.localeCompare(b.du_an, "vi")),
     [rows],
@@ -222,6 +216,7 @@ function ProjectYearTable({ rows }: { rows: TongMoiHanNamDuAnRow[] }) {
 }
 
 function PersonnelYearTable({ rows }: { rows: TongMoiHanNamNhanSuRow[] }) {
+  const { fmt, pct } = useDisplayFormat();
   const sorted = useMemo(
     () =>
       [...rows].sort(
@@ -288,6 +283,7 @@ function PersonnelYearTable({ rows }: { rows: TongMoiHanNamNhanSuRow[] }) {
 }
 
 export default function YearlyWeldReport() {
+  const { fmt, pct } = useDisplayFormat();
   const { appliedFilters } = useReportFilters();
   // Không lọc ngày tại nguồn: lịch sử chỉ có năm vẫn phải được hạch toán đúng theo năm.
   const { rows, loading, error } = useWeldReportData();
@@ -323,7 +319,7 @@ export default function YearlyWeldReport() {
           ? `Không tải được tổng hợp năm: ${error}`
           : loading
             ? "Đang tải báo cáo mối hàn theo năm…"
-            : `Nhật ký hàn Supabase · ${selectedRows.length.toLocaleString("vi-VN")} bản ghi đã lọc · ${years.length} năm`}
+            : `Nhật ký hàn Supabase · ${fmt(selectedRows.length)} bản ghi đã lọc · ${years.length} năm`}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-600">

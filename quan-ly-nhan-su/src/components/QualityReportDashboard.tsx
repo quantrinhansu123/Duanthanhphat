@@ -6,6 +6,7 @@ import { NDT_DEFECTS, ndtDefectLabel } from "@/data/error-library";
 import { useReportFilters } from "@/contexts/ReportFilterContext";
 import { useWeldReportData } from "@/hooks/useWeldReportData";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 import { compareNewestDate } from "@/lib/dateOrder";
 import {
   buildQuarterlyPassRateSeries,
@@ -24,10 +25,6 @@ const DEFECT_META = NDT_DEFECTS.map((defect, index) => ({
   name: `${defect.nameEn} (${defect.code})`,
   color: DEFECT_COLORS[index],
 }));
-
-function fmt(n: number) {
-  return n.toLocaleString("vi-VN");
-}
 
 /** Loại lỗi trên báo cáo = tên loại khuyết tật (tiếng Việt) của mã NDT. */
 function defectTypeNames(row: { ma_khuyet_tat?: string[] | null; nguyen_nhan_loi?: string | null; so_luong_loi?: number | null; tinh_trang_thi_nghiem?: string | null }) {
@@ -66,6 +63,7 @@ function QualityKpiGrid({
   passRate: number;
   criticalDefects: number;
 }) {
+  const { fmt } = useDisplayFormat();
   const cells = [
     {
       label: "Tổng kiểm tra",
@@ -87,7 +85,7 @@ function QualityKpiGrid({
       label: "Đạt chuẩn",
       value: fmt(passed),
       unit: "mối",
-      note: `${passRate.toLocaleString("vi-VN")}% tỷ lệ đạt`,
+      note: `${fmt(passRate)}% tỷ lệ đạt`,
       labelColor: "text-emerald-700",
       noteColor: "text-[#0047AB]",
       accent: "bg-emerald-50/40",
@@ -165,6 +163,7 @@ function QualityKpiGrid({
 }
 
 function DonutChart({ rate }: { rate: number }) {
+  const { fmt } = useDisplayFormat();
   const r = 52;
   const c = 2 * Math.PI * r;
   const passLen = (rate / 100) * c;
@@ -183,7 +182,7 @@ function DonutChart({ rate }: { rate: number }) {
         strokeLinecap="round"
       />
       <text x="70" y="68" textAnchor="middle" className="fill-slate-900 text-xl font-bold font-mono">
-        {rate.toLocaleString("vi-VN")}%
+        {fmt(rate)}%
       </text>
       <text x="70" y="86" textAnchor="middle" className="fill-slate-500 text-[11px] font-bold tracking-wider">
         ĐẠT CHUẨN
@@ -207,6 +206,7 @@ function buildSmoothLinePath(points: { x: number; y: number }[]) {
 }
 
 function QuarterlyTrendChart({ data }: { data: QuarterlyPassRatePoint[] }) {
+  const { fmt } = useDisplayFormat();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const isEn = useLanguage().lang === "en";
 
@@ -263,7 +263,7 @@ function QuarterlyTrendChart({ data }: { data: QuarterlyPassRatePoint[] }) {
         }}
       >
         {isUp ? <ArrowUp size={12} weight="bold" /> : <ArrowDown size={12} weight="bold" />}
-        {Math.abs(delta).toLocaleString("vi-VN")}% so với quý đầu
+        {fmt(Math.abs(delta))}% so với quý đầu
       </div>
 
       <div className="mt-3 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
@@ -318,7 +318,7 @@ function QuarterlyTrendChart({ data }: { data: QuarterlyPassRatePoint[] }) {
                 className="fill-[#0047AB] font-mono font-bold tabular-nums"
                 style={{ fontSize: 12, opacity: isActive || isLast ? 1 : 0.55 }}
               >
-                {data[i].passRate.toLocaleString("vi-VN")}%
+                {fmt(data[i].passRate)}%
               </text>
               <text
                 x={p.x}
@@ -365,6 +365,7 @@ const statusStyle = {
 };
 
 export default function QualityReportDashboard() {
+  const { fmt } = useDisplayFormat();
   const { appliedFilters } = useReportFilters();
   // Giữ các bản ghi lịch sử chỉ có năm; filterWeldReportRows xử lý khoảng ngày an toàn.
   const { rows, loading, error } = useWeldReportData();

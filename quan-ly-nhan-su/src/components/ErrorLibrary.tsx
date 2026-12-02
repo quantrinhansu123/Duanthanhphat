@@ -1,4 +1,5 @@
 ﻿"use client";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -36,6 +37,7 @@ type DetailTarget =
   | { kind: "ndt"; item: NdtDefect };
 
 export default function ErrorLibrary({ categories, mode }: ErrorLibraryProps) {
+  const { t } = useLanguage();
   const showNdt =
     mode === "ndt" ||
     mode === "combined" ||
@@ -364,7 +366,7 @@ export default function ErrorLibrary({ categories, mode }: ErrorLibraryProps) {
               </label>
               <label className="block text-xs font-semibold text-slate-700">
                 Nguồn / ghi chú
-                <input value={newFault.sourceReference} onChange={(event) => setNewFault((value) => ({ ...value, sourceReference: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+                <input value={newFault.sourceReference === "Bổ sung vận hành" ? t(newFault.sourceReference) : newFault.sourceReference} onChange={(event) => setNewFault((value) => ({ ...value, sourceReference: event.target.value }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm" />
               </label>
             </div>
             <div className="flex justify-end gap-2.5 border-t border-slate-200 px-5 py-3.5">
@@ -651,6 +653,7 @@ function DetailField({ label, children }: { label: string; children: ReactNode }
 }
 
 function JournalHistoryTable({ rows }: { rows: WeldReportRow[] }) {
+  const { lang } = useLanguage();
   const sortedRows = [...rows].sort(
     (a, b) => compareNewestDate(a.ngay_thuc_hien, b.ngay_thuc_hien) || b.ma_lich_su.localeCompare(a.ma_lich_su),
   );
@@ -669,7 +672,7 @@ function JournalHistoryTable({ rows }: { rows: WeldReportRow[] }) {
                 <th className="min-w-[140px] px-3 py-2.5">Dự án</th>
                 <th className="whitespace-nowrap px-3 py-2.5">Thợ hàn</th>
                 <th className="whitespace-nowrap px-3 py-2.5">Máy</th>
-                <th className="whitespace-nowrap px-3 py-2.5">CN</th>
+                <th className="whitespace-nowrap px-3 py-2.5">{lang === "en" ? "Welding method" : "CN"}</th>
                 <th className="whitespace-nowrap px-3 py-2.5">Loại</th>
                 <th className="whitespace-nowrap px-3 py-2.5">Kết quả TN</th>
                 <th className="min-w-[100px] px-3 py-2.5">Mã KT</th>

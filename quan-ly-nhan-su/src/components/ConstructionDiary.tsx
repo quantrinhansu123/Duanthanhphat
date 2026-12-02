@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -105,6 +106,7 @@ const TEXT_SECTIONS = [
 ] as const satisfies readonly (readonly [keyof ConstructionDiary, string, string, number])[];
 
 export default function ConstructionDiaryForm() {
+  const { lang } = useLanguage();
   const [projects, setProjects] = useState<{ id: string; name: string; startDate: string }[]>([]);
   const [projectId, setProjectId] = useState("");
   const [date, setDate] = useState(today());
@@ -467,7 +469,7 @@ Nội dung thiết bị (2.2) và mục 3 đã sửa tay trong các ngày này s
             <div className="mt-3 grid gap-3">
               {PERIODS.map(([key, label]) => (
                 <div key={key} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                  <p className="mb-2 text-sm font-bold text-slate-900">Thời tiết buổi {label.toLowerCase()}</p>
+                  <p className="mb-2 text-sm font-bold text-slate-900">{`Thời tiết buổi ${label.toLowerCase()}`}</p>
                   <div className="flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label={`Chọn thời tiết buổi ${label.toLowerCase()}`}>
                     {WEATHER_OPTIONS.map((opt) => (
                       <label key={opt} className="inline-flex items-center gap-2 text-sm font-medium text-slate-800">
@@ -481,7 +483,7 @@ Nội dung thiết bị (2.2) và mục 3 đã sửa tay trong các ngày này s
                       </label>
                     ))}
                   </div>
-                  <label className={`${lbl} mt-2`}>Chi tiết {label.toLowerCase()} / nhiệt độ (°C)
+                  <label className={`${lbl} mt-2`}>{`Chi tiết ${label.toLowerCase()} / nhiệt độ (°C)`}
                     <input className={inp} value={d[key]} onChange={set(key)} placeholder={`Ví dụ: ${label} nhiều mây, 26°C`} />
                   </label>
                 </div>
@@ -546,7 +548,7 @@ Nội dung thiết bị (2.2) và mục 3 đã sửa tay trong các ngày này s
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="w-full min-w-[40rem] text-left text-xs">
                 <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                  <tr><th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Chọn tất cả" checked={visibleSaved.length > 0 && visibleSaved.every((x) => picked.has(`${x.projectId}:${x.date}`))} onChange={(e) => setPicked((cur) => { const next = new Set(cur); for (const x of visibleSaved) { const k = `${x.projectId}:${x.date}`; if (e.target.checked) next.add(k); else next.delete(k); } return next; })} /></th><th className="px-3 py-2">Ngày</th><th className="px-3 py-2">Dự án</th><th className="px-3 py-2 text-right">BCH</th><th className="px-3 py-2 text-right">KT</th><th className="px-3 py-2 text-right">CN</th><th className="px-3 py-2">Công việc</th><th className="px-3 py-2 text-right">Thao tác</th></tr>
+                  <tr><th className="w-8 px-3 py-2"><input type="checkbox" aria-label="Chọn tất cả" checked={visibleSaved.length > 0 && visibleSaved.every((x) => picked.has(`${x.projectId}:${x.date}`))} onChange={(e) => setPicked((cur) => { const next = new Set(cur); for (const x of visibleSaved) { const k = `${x.projectId}:${x.date}`; if (e.target.checked) next.add(k); else next.delete(k); } return next; })} /></th><th className="px-3 py-2">Ngày</th><th className="px-3 py-2">Dự án</th><th className="px-3 py-2 text-right">{lang === "en" ? "SITE MANAGEMENT" : "BCH"}</th><th className="px-3 py-2 text-right">{lang === "en" ? "TECHNICAL STAFF" : "KT"}</th><th className="px-3 py-2 text-right">{lang === "en" ? "WORKERS" : "CN"}</th><th className="px-3 py-2">Công việc</th><th className="px-3 py-2 text-right">Thao tác</th></tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {visibleSaved.map((row) => {

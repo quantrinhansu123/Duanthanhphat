@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -439,6 +440,7 @@ function ProjectTheoreticalProgressTab({
   rows: TheoreticalProgressRow[];
   offDays?: string[];
 }) {
+  const { locale } = useDisplayFormat();
   const total = rows.reduce((sum, row) => sum + row.so_moi_han, 0);
   const offDaySet = new Set(offDays);
   const displayRows = [...rows].sort((a, b) => compareNewestDate(a.ngay, b.ngay));
@@ -448,7 +450,7 @@ function ProjectTheoreticalProgressTab({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs sm:text-sm text-slate-500">
           <strong className="font-semibold text-slate-900 font-mono tabular-nums">{rows.length}</strong> ngày ·{" "}
-          <strong className="font-semibold text-[#0047AB] font-mono tabular-nums">{total.toLocaleString("vi-VN")}</strong>{" "}
+          <strong className="font-semibold text-[#0047AB] font-mono tabular-nums">{total.toLocaleString(locale)}</strong>{" "}
           mối hàn lý thuyết
         </div>
         <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-[#0047AB]">
@@ -478,7 +480,7 @@ function ProjectTheoreticalProgressTab({
                     </span>
                   ) : (
                     <span className="font-mono font-semibold tabular-nums text-[#0047AB]">
-                      {row.so_moi_han.toLocaleString("vi-VN")}
+                      {row.so_moi_han.toLocaleString(locale)}
                     </span>
                   )}
                 </td>
@@ -515,6 +517,7 @@ function AllTheoreticalProgressTable({
   onExportExcel: () => void;
   onChangeRow: (row: TheoreticalProgressViewRow, next: TheoreticalProgressRow | null) => Promise<boolean>;
 }) {
+  const { locale } = useDisplayFormat();
   const fileRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<{ key: string; date: string; count: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -627,11 +630,11 @@ function AllTheoreticalProgressTable({
                         <span className="font-mono text-sm font-bold text-slate-900">{viDate(group.ngay)}</span>
                         <span className="text-xs font-medium capitalize text-slate-500">{viWeekday(group.ngay)}</span>
                         <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                          {group.rows.length.toLocaleString("vi-VN")} dự án
+                          {group.rows.length.toLocaleString(locale)} dự án
                         </span>
                       </div>
                       <span className="font-mono text-sm font-semibold tabular-nums text-[#0047AB]">
-                        {group.totalWelds.toLocaleString("vi-VN")} mối hàn
+                        {group.totalWelds.toLocaleString(locale)} mối hàn
                       </span>
                     </div>
                   </td>
@@ -650,7 +653,7 @@ function AllTheoreticalProgressTable({
                         ) : row.du_an}
                       </td>
                       <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums text-[#0047AB]">
-                        {draft ? <input aria-label="Số mối hàn kế hoạch" type="number" min="0" step="1" disabled={saving} value={draft.count} onChange={(e) => setEditing({ ...draft, count: e.target.value })} className="w-24 rounded border border-slate-300 p-1 text-right" /> : row.so_moi_han.toLocaleString("vi-VN")}
+                        {draft ? <input aria-label="Số mối hàn kế hoạch" type="number" min="0" step="1" disabled={saving} value={draft.count} onChange={(e) => setEditing({ ...draft, count: e.target.value })} className="w-24 rounded border border-slate-300 p-1 text-right" /> : row.so_moi_han.toLocaleString(locale)}
                       </td>
                       <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                         {draft ? <>
@@ -683,9 +686,9 @@ function AllTheoreticalProgressTable({
             Trang <strong className="font-mono text-slate-800">{currentPage}</strong> /{" "}
             <strong className="font-mono text-slate-800">{totalPages}</strong>
             {" · "}
-            {dayGroups.length.toLocaleString("vi-VN")} ngày
+            {dayGroups.length.toLocaleString(locale)} ngày
             {" · "}
-            {dayGroups.reduce((sum, group) => sum + group.rows.length, 0).toLocaleString("vi-VN")} dòng có mối hàn
+            {dayGroups.reduce((sum, group) => sum + group.rows.length, 0).toLocaleString(locale)} dòng có mối hàn
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -738,6 +741,7 @@ function ProjectInfoFields({
   railOptions: string[];
   weldOptions: string[];
 }) {
+  const { locale } = useDisplayFormat();
   const [managerSuggestionsOpen, setManagerSuggestionsOpen] = useState(false);
   function updateForm(patch: Partial<Project>) {
     const next = { ...form, ...patch };
@@ -924,11 +928,11 @@ function ProjectInfoFields({
         <div className="col-span-2 sm:col-span-1">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Bình quân/ngày LV</div>
           <div className="mt-1 font-mono text-xl font-bold text-[#0047AB]">
-            {averagePerDay.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}
+            {averagePerDay.toLocaleString(locale, { maximumFractionDigits: 2 })}
           </div>
         </div>
         <p className="col-span-2 sm:col-span-3 text-xs text-slate-600">
-          Khi lưu, hệ thống chia {form.plannedWeldCount.toLocaleString("vi-VN")} mối cho {workingDays} ngày làm việc
+          Khi lưu, hệ thống chia {form.plannedWeldCount.toLocaleString(locale)} mối cho {workingDays} ngày làm việc
           {(form.offDays?.length ?? 0) > 0
             ? ` (bỏ ${(form.offDays ?? []).length} ngày nghỉ)`
             : ""}
@@ -1533,6 +1537,7 @@ function ProjectMachineRunsTab({
   loading: boolean;
   error: string;
 }) {
+  const { locale } = useDisplayFormat();
   const totalHours = runs.reduce((sum, row) => sum + row.operatingHours, 0);
 
   if (loading) {
@@ -1554,7 +1559,7 @@ function ProjectMachineRunsTab({
             <>
               {" "}Tổng{" "}
               <span className="font-mono font-semibold tabular-nums text-slate-900">
-                {totalHours.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}
+                {totalHours.toLocaleString(locale, { maximumFractionDigits: 1 })}
               </span>{" "}
               giờ ước tính trên {runs.length} lượt.
             </>
@@ -1600,10 +1605,10 @@ function ProjectMachineRunsTab({
                       {(row.shifts ?? []).join(", ") || "—"}
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-[#0047AB]">
-                      {(row.weldCount ?? 0).toLocaleString("vi-VN")}
+                      {(row.weldCount ?? 0).toLocaleString(locale)}
                     </td>
                     <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-900">
-                      {row.operatingHours.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}
+                      {row.operatingHours.toLocaleString(locale, { maximumFractionDigits: 1 })}
                     </td>
                     <td className="px-3.5 py-2.5 text-slate-900 font-medium">{row.personInChargeName}</td>
                   </tr>
@@ -1917,6 +1922,7 @@ function ProjectModal({
 }
 
 export default function ProjectManagement() {
+  const { locale } = useDisplayFormat();
   const { projects: list, setProjects, loading, error, source, reload } = useProjectsData({
     includeProgress: false,
   });
@@ -2614,10 +2620,10 @@ export default function ProjectManagement() {
                   <td className="px-3.5 py-3 font-medium font-mono tabular-nums text-slate-900">{p.staffCount}</td>
                   <td className="px-3.5 py-3 font-medium font-mono tabular-nums text-slate-900">{p.machineCount}</td>
                   <td className="px-3.5 py-3 text-right font-semibold font-mono tabular-nums text-[#0047AB]">
-                    {p.plannedWeldCount.toLocaleString("vi-VN")}
+                    {p.plannedWeldCount.toLocaleString(locale)}
                   </td>
                   <td className="px-3.5 py-3 text-right font-semibold font-mono tabular-nums text-emerald-700">
-                    {actualWeldCount(p)?.toLocaleString("vi-VN") ?? "…"}
+                    {actualWeldCount(p)?.toLocaleString(locale) ?? "…"}
                   </td>
                   <td className="px-3.5 py-3 text-right font-mono font-semibold text-slate-900">
                     {projectDurationDays(p.startDate, p.endDate)}

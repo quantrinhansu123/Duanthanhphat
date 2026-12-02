@@ -73,6 +73,7 @@ function indexRows(sheet: Sheet) {
 }
 
 function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; address?: string }) {
+  const { t } = useLanguage();
   const rows = useMemo(() => indexRows(sheet), [sheet]);
   const sections = rows.filter((r) => r.kind === "section");
   const [section, setSection] = useState("");
@@ -86,7 +87,8 @@ function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; add
   const filtered = rows.filter((r) => {
     if (section && r.section !== section) return false;
     if (formulasOnly && !r.formulaCount) return false;
-    return byAddress ? r.fields.some((field) => field.address === cellAddress) : r.text.includes(term);
+    return byAddress ? r.fields.some((field) => field.address === cellAddress)
+      : r.text.includes(term) || normalized([t(r.label), t(r.section), ...r.fields.flatMap((field) => [t(String(field.value ?? "")), t(field.name)])].join(" ")).includes(term);
   });
   const pages = Math.ceil(filtered.length / pageSize);
   const visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
@@ -98,11 +100,11 @@ function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; add
   }
 
   return (
-    <section aria-label={sheet.name} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+    <section aria-label={t(sheet.name)} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-200 px-4 py-4 sm:px-5">
-        <h2 className="text-lg font-bold text-slate-900">{String(sheet.rows[0].cells.A)}</h2>
+        <h2 className="text-lg font-bold text-slate-900">{t(String(sheet.rows[0].cells.A))}</h2>
         {typeof sheet.rows[1]?.cells.A === "string" && (
-          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-600">{sheet.rows[1].cells.A}</p>
+          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-600">{t(sheet.rows[1].cells.A)}</p>
         )}
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="min-w-0 grow basis-56 text-xs font-semibold text-slate-700">
@@ -120,7 +122,7 @@ function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; add
               <select value={section} onChange={(event) => { setSection(event.target.value); showPage(0); }}
                 className={control + " mt-1 block font-normal"}>
                 <option value="">{en ? "All sections" : "Tất cả các phần"}</option>
-                {sections.map((r) => <option key={r.number} value={r.section}>{r.section}</option>)}
+                {sections.map((r) => <option key={r.number} value={r.section}>{t(r.section)}</option>)}
               </select>
             </label>
           )}
@@ -160,23 +162,23 @@ function SheetView({ sheet, en, address = "" }: { sheet: Sheet; en: boolean; add
               onClick={() => setExpanded(open ? null : row.number)}
               className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-700 sm:px-5">
               <span className="min-w-9 shrink-0 font-mono text-xs text-slate-600">{singleFormula?.address ?? `#${row.number}`}</span>
-              <span className="min-w-0 grow wrap-break-word font-semibold text-slate-800">{row.label}</span>
+              <span className="min-w-0 grow wrap-break-word font-semibold text-slate-800">{t(row.label)}</span>
               {row.formulaCount > 1 && <span className="shrink-0 text-xs text-slate-600">{row.formulaCount} ƒx</span>}
               <CaretDown size={16} aria-hidden className={`shrink-0 ${open ? "rotate-180" : ""}`} />
             </button>
             {open && (
               <div id={id} className="border-t border-blue-100 bg-blue-50/40 px-4 py-3 sm:px-5">
-                {row.tableNote && row.formulaCount > 0 && <p className="mb-3 text-sm leading-relaxed text-slate-700">{row.tableNote}</p>}
+                {row.tableNote && row.formulaCount > 0 && <p className="mb-3 text-sm leading-relaxed text-slate-700">{t(row.tableNote)}</p>}
                 <dl className="space-y-2">
                   {row.fields.map((field) => (
                     <div key={field.address} className="grid min-w-0 gap-x-4 gap-y-1 sm:grid-cols-[12rem_minmax(0,1fr)]">
                       <dt className="text-xs leading-6 text-slate-600">
-                        <span className="mr-2 font-mono font-semibold text-[#0047AB]">{field.address}</span>{field.name}
+                        <span className="mr-2 font-mono font-semibold text-[#0047AB]">{field.address}</span>{t(field.name)}
                       </dt>
                       <dd className="min-w-0 text-sm leading-relaxed text-slate-800">
                         {field.formula && <code className="mb-1 block whitespace-pre-wrap rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{field.formula}</code>}
                         {field.formula && <span className="mr-1.5 text-xs font-medium text-slate-600">{en ? "Saved sample" : "Giá trị mẫu"}</span>}
-                        <span className="whitespace-pre-line [overflow-wrap:anywhere]">{field.value ?? (en ? "(blank)" : "(trống)")}</span>
+                        <span className="whitespace-pre-line [overflow-wrap:anywhere]">{typeof field.value === "string" ? t(field.value) : field.value ?? (en ? "(blank)" : "(trống)")}</span>
                       </dd>
                     </div>
                   ))}
@@ -195,17 +197,17 @@ export default function CwrFormulaReference() {
   const [sheetName, setSheetName] = useState("1_Độ bền ray");
   const [address, setAddress] = useState("");
   const [view, setView] = useState<"overview" | "rails" | "inputs" | "ground" | "excel" | "guide">("rails");
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   const en = lang === "en";
   const sheet = sheets.find((item) => item.name === sheetName) ?? sheets[0];
   const count = total.toLocaleString(en ? "en-US" : "vi-VN");
   const wide = view === "inputs";
   return (
-    <div className={wide ? "w-full max-w-none space-y-4 px-3 py-4 sm:px-4 sm:py-5" : "mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6"} data-no-i18n="true">
+    <div className={wide ? "w-full max-w-none space-y-4 px-3 py-4 sm:px-4 sm:py-5" : "mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6"}>
       <header className="tb15-no-print flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">{en ? "CWR track verification (TB 10015)" : "Kiểm toán đường ray không mối nối"}</h1>
-          <p className="mt-1 text-sm text-slate-600">{source.source}</p>
+          <p className="mt-1 text-sm text-slate-600">{t(source.source)}</p>
           <p className="mt-1 text-xs font-semibold text-[#0047AB]">{sheets.length} {en ? "sheets" : "bảng tính"} · {count} {en ? "formula cells" : "ô công thức"}</p>
         </div>
       </header>
@@ -225,7 +227,7 @@ export default function CwrFormulaReference() {
         <label className="block min-w-0 w-full text-xs font-semibold text-slate-700 sm:w-72">
           {en ? "Worksheet" : "Bảng tính Excel"}
           <select className={control + " mt-1 block"} value={sheet.name} onChange={(e) => { setSheetName(e.target.value); setAddress(""); }}>
-            {sheets.map((item) => <option key={item.name}>{item.name}</option>)}
+            {sheets.map((item) => <option key={item.name} value={item.name}>{t(item.name)}</option>)}
           </select>
         </label>
         <SheetView key={sheet.name + address} sheet={sheet} en={en} address={address} />

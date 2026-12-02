@@ -2,6 +2,7 @@
 
 import type { PhotoReport } from "@/lib/photoReportDb";
 import PrintFrame from "@/components/PrintFrame";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 /** Có nội dung đáng in (ảnh / ghi chú / tiêu đề). */
 export function photoReportHasContent(report: PhotoReport | null | undefined): boolean {
@@ -78,6 +79,7 @@ export default function PhotoReportPrintSheet({
   report,
   className = "",
 }: PhotoReportPrintSheetProps) {
+  const { lang } = useLanguage();
   const printItems = report.items.length % 2 ? [...report.items, { id: "pad", noiDung: "", anh: "" }] : report.items;
   const rows = Array.from({ length: printItems.length / 2 }, (_, i) => printItems.slice(i * 2, i * 2 + 2));
   const [y, m, d] = date.split("-");
@@ -92,7 +94,9 @@ export default function PhotoReportPrintSheet({
         <div>Hạng mục: {report.hangMuc}</div>
         <h2 className="photo-title">Báo cáo ảnh</h2>
         <div className="photo-date">
-          Ngày {d} tháng {m} năm {y}
+          {lang === "en" && /^\d{4}-\d{2}-\d{2}$/.test(date)
+            ? new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+            : `Ngày ${d} tháng ${m} năm ${y}`}
         </div>
       </div>
       <table className="photo-table">

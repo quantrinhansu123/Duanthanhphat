@@ -1,4 +1,5 @@
 ﻿"use client";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -1194,6 +1195,7 @@ function TrainingDetailModal({
 }
 
 export default function TrainingList() {
+  const { locale } = useDisplayFormat();
   const [resultFilter, setResultFilter] = useState("Tất cả kết quả");
   const [railFilter, setRailFilter] = useState("Tất cả loại ray");
   const [methodFilter, setMethodFilter] = useState("Tất cả công nghệ");
@@ -1341,7 +1343,7 @@ export default function TrainingList() {
                 Tổng giờ NSX đào tạo
               </div>
               <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
-                {totals.manufacturerHours.toLocaleString("vi-VN")}
+                {totals.manufacturerHours.toLocaleString(locale)}
                 <span className="ml-1 text-sm font-semibold text-slate-400">giờ</span>
               </div>
             </div>
@@ -1356,7 +1358,7 @@ export default function TrainingList() {
                 Tổng giờ nội bộ đào tạo
               </div>
               <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
-                {totals.selfTrainingHours.toLocaleString("vi-VN")}
+                {totals.selfTrainingHours.toLocaleString(locale)}
                 <span className="ml-1 text-sm font-semibold text-slate-400">giờ</span>
               </div>
             </div>
@@ -1371,7 +1373,7 @@ export default function TrainingList() {
                 Tổng lượt người tham gia
               </div>
               <div className="mt-1 text-2xl font-bold font-mono text-slate-900">
-                {totals.participants.toLocaleString("vi-VN")}
+                {totals.participants.toLocaleString(locale)}
                 <span className="ml-1 text-sm font-semibold text-slate-400">người</span>
               </div>
             </div>

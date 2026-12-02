@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { deploymentItems } from "@/data/deploymentItems";
 import AcceptanceLog from "@/components/AcceptanceLog";
 import Pager, { usePaged } from "@/components/Pager";
+import { useLanguage } from "@/i18n/LanguageProvider";
 
 const statusStyle = {
   "Đã bàn giao": "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -14,6 +15,7 @@ const controlClass =
   "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 shadow-xs transition-colors hover:border-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2";
 
 export default function DeploymentHandoverList() {
+  const { lang, t } = useLanguage();
   const [status, setStatus] = useState("Tất cả trạng thái");
   const [query, setQuery] = useState("");
   const [hasVideo, setHasVideo] = useState("Tất cả tài liệu");
@@ -25,9 +27,9 @@ export default function DeploymentHandoverList() {
         (status === "Tất cả trạng thái" || row.status === status) &&
         (hasVideo === "Tất cả tài liệu" ||
           (hasVideo === "Có video" ? Boolean(row.videoUrl) : !row.videoUrl)) &&
-        (!q || `${row.category} ${row.content}`.toLocaleLowerCase("vi").includes(q)),
+        (!q || `${row.category} ${row.content} ${t(row.category)} ${t(row.content)}`.toLocaleLowerCase("vi").includes(q)),
     );
-  }, [status, query, hasVideo]);
+  }, [status, query, hasVideo, t]);
 
   const paged = usePaged(filtered, 10);
   const total = deploymentItems.length;
@@ -167,7 +169,7 @@ export default function DeploymentHandoverList() {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <p aria-live="polite" className="text-xs font-medium text-slate-600">
-            Đang hiển thị <span className="font-mono font-semibold text-slate-900">{filtered.length}</span>/
+            {lang === "en" ? "Showing " : "Đang hiển thị "}<span className="font-mono font-semibold text-slate-900">{filtered.length}</span>{lang === "en" ? " of " : "/"}
             {total} hạng mục
           </p>
           <p className="text-xs text-slate-500">

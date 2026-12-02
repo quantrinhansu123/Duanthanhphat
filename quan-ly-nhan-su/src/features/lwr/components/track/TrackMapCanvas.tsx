@@ -63,7 +63,7 @@ export const TrackMapCanvas = memo(function TrackMapCanvas({
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white [contain:layout]">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white [contain:layout]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
         <h3 className="text-sm font-bold">Sơ đồ tuyến và dải ray</h3>
         <div className="flex items-center gap-1.5">
@@ -71,6 +71,7 @@ export const TrackMapCanvas = memo(function TrackMapCanvas({
           <button type="button" onClick={() => scrollByStep(1)} disabled={!canRight} aria-label="Cuộn sang phải" className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"><ChevronRight className="size-4" /></button>
         </div>
       </div>
+      <p className="px-4 py-1 text-xs text-slate-600 sm:hidden">Vuốt ngang để xem toàn bộ sơ đồ.</p>
       <div
         ref={scrollRef}
         className="cursor-grab overflow-x-auto overscroll-x-contain active:cursor-grabbing"
@@ -79,7 +80,7 @@ export const TrackMapCanvas = memo(function TrackMapCanvas({
         aria-label="Cuộn ngang sơ đồ tuyến. Dùng Shift + lăn chuột, nút mũi tên, hoặc kéo."
         onPointerDown={(e) => {
           const el = scrollRef.current;
-          if (!el || e.button !== 0) return;
+          if (!el || e.pointerType !== "mouse" || e.button !== 0) return;
           if ((e.target as HTMLElement | null)?.closest("button, a, input, select, textarea, label")) return;
           dragState.current = { down: true, dragging: false, startX: e.clientX, startLeft: el.scrollLeft };
         }}

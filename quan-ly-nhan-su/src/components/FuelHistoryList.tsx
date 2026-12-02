@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -20,6 +21,7 @@ function readMachineFilterFromUrl() {
 }
 
 export default function FuelHistoryList() {
+  const { locale } = useDisplayFormat();
   const [rows, setRows] = useState<DailyFuelRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -93,20 +95,20 @@ export default function FuelHistoryList() {
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Lượt cấp</div>
           <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900">
-            {filtered.length.toLocaleString("vi-VN")}
+            {filtered.length.toLocaleString(locale)}
           </div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Tổng đã đổ</div>
           <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#0047AB]">
-            {totals.liters.toLocaleString("vi-VN")}
+            {totals.liters.toLocaleString(locale)}
             <span className="ml-1 text-sm font-semibold text-slate-400">lít</span>
           </div>
         </div>
         <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Số máy</div>
           <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-700">
-            {totals.machines.toLocaleString("vi-VN")}
+            {totals.machines.toLocaleString(locale)}
           </div>
         </div>
       </div>
@@ -192,10 +194,10 @@ export default function FuelHistoryList() {
                     {row.machineName && row.machineName !== row.machineCode && <div className="mt-0.5 text-xs text-slate-500">{row.machineName}</div>}
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3 text-right font-mono font-semibold tabular-nums text-slate-900">
-                    {row.added.toLocaleString("vi-VN")} <span className="font-sans font-medium text-slate-500">{row.unit}</span>
+                    {row.added.toLocaleString(locale)} <span className="font-sans font-medium text-slate-500">{row.unit}</span>
                   </td>
                   <td className="whitespace-nowrap px-3.5 py-3 text-right font-mono font-semibold tabular-nums text-emerald-800">
-                    {row.hasActual ? <>{row.liters.toLocaleString("vi-VN")} <span className="font-sans font-medium text-slate-500">{row.unit}</span></> : "—"}
+                    {row.hasActual ? <>{row.liters.toLocaleString(locale)} <span className="font-sans font-medium text-slate-500">{row.unit}</span></> : "—"}
                   </td>
                   <td className="px-3.5 py-3 text-slate-700">{row.personName}</td>
                   <td className="max-w-[320px] px-3.5 py-3 text-slate-600">

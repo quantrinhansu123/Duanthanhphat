@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayFormat } from "@/i18n/useDisplayFormat";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -101,6 +102,7 @@ function readProjectFilterFromUrl(projects: LookupOption[]) {
 }
 
 export default function MachineAssignmentList() {
+  const { locale } = useDisplayFormat();
   const [fuelShortcut] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("fuel") === "1");
   const [list, setList] = useState<MachineRunSchedule[]>([]);
   const [machines, setMachines] = useState<MachineOption[]>([]);
@@ -915,7 +917,7 @@ export default function MachineAssignmentList() {
                       <span>
                         Mối:{" "}
                         <strong className={item.reachedRedWelds ? "text-rose-700" : "text-slate-900"}>
-                          {item.welds.toLocaleString("vi-VN")}/{ENGINE_OIL_RED_ALERT_WELDS}
+                          {item.welds.toLocaleString(locale)}/{ENGINE_OIL_RED_ALERT_WELDS}
                         </strong>
                       </span>
                       <span className="text-slate-300">|</span>
@@ -930,7 +932,7 @@ export default function MachineAssignmentList() {
                                 : "text-slate-900"
                           }
                         >
-                          {item.hours.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}/{ENGINE_OIL_MAX_HOURS}h
+                          {item.hours.toLocaleString(locale, { maximumFractionDigits: 1 })}/{ENGINE_OIL_MAX_HOURS}h
                         </strong>
                       </span>
                       <span className="text-slate-300">|</span>
@@ -973,9 +975,9 @@ export default function MachineAssignmentList() {
         <div className="rounded-lg border border-slate-200/80 bg-white px-3 py-2 shadow-xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tổng mối hàn</div>
           <div className="font-mono text-lg font-bold tabular-nums leading-tight text-[#0047AB]">
-            {totalWelds.toLocaleString("vi-VN")}
+            {totalWelds.toLocaleString(locale)}
             <span className="ml-1.5 text-[11px] font-semibold text-rose-600">
-              Lỗi {totalFailed.toLocaleString("vi-VN")}
+              Lỗi {totalFailed.toLocaleString(locale)}
             </span>
           </div>
         </div>
@@ -986,7 +988,7 @@ export default function MachineAssignmentList() {
         <div className="rounded-lg border border-emerald-200/80 bg-white px-3 py-2 shadow-xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Báo cáo mức dầu</div>
           <div className="font-mono text-lg font-bold tabular-nums leading-tight text-emerald-700">
-            {oilReportCount.toLocaleString("vi-VN")}
+            {oilReportCount.toLocaleString(locale)}
           </div>
         </div>
       </div>
@@ -1066,8 +1068,8 @@ export default function MachineAssignmentList() {
                         <Warning size={11} weight="bold" aria-hidden className="shrink-0" />
                         <span className="truncate whitespace-nowrap">
                           {engineOilStatus.level === "danger" ? "ĐỔ DẦU ĐC" : "SẮP THAY DẦU"} ·{" "}
-                          {engineOilStatus.welds.toLocaleString("vi-VN")}m /{" "}
-                          {engineOilStatus.hours.toLocaleString("vi-VN", { maximumFractionDigits: 0 })}h
+                          {engineOilStatus.welds.toLocaleString(locale)}m /{" "}
+                          {engineOilStatus.hours.toLocaleString(locale, { maximumFractionDigits: 0 })}h
                         </span>
                       </button>
                     )}
@@ -1084,10 +1086,10 @@ export default function MachineAssignmentList() {
                     {(row.shifts ?? []).join(", ") || "—"}
                   </td>
                   <td className="px-2 py-3 text-right font-mono font-bold tabular-nums text-[#0047AB]">
-                    {(row.weldCount ?? 0).toLocaleString("vi-VN")}
+                    {(row.weldCount ?? 0).toLocaleString(locale)}
                   </td>
                   <td className="px-2 py-3 text-right font-mono font-bold tabular-nums text-rose-600">
-                    {(row.failedWeldCount ?? 0).toLocaleString("vi-VN")}
+                    {(row.failedWeldCount ?? 0).toLocaleString(locale)}
                   </td>
                   <td className="px-2.5 py-3 sm:px-3">
                     {row.projectId ? (
@@ -1130,7 +1132,7 @@ export default function MachineAssignmentList() {
                               ) : null}
                               {oil.hasActual ? (
                                 <span>
-                                  {oil.liters.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}{" "}
+                                  {oil.liters.toLocaleString(locale, { maximumFractionDigits: 1 })}{" "}
                                   <span className="text-[11px] font-sans font-medium opacity-80">{oil.unit || "lít"}</span>
                                 </span>
                               ) : (
@@ -1141,14 +1143,14 @@ export default function MachineAssignmentList() {
                           <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
                             <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Tổng đã đổ</div>
                             <div className="font-mono text-sm font-bold tabular-nums text-slate-800">
-                              {(addedTotalByMachine.get(row.machineId) ?? 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}{" "}
+                              {(addedTotalByMachine.get(row.machineId) ?? 0).toLocaleString(locale, { maximumFractionDigits: 1 })}{" "}
                               <span className="text-[11px] font-sans font-medium text-slate-500">lít</span>
                             </div>
                           </div>
                         </div>
                         {oilLow && (
                           <div className="text-[11px] font-bold leading-snug text-rose-600">
-                            Dưới định mức {quota?.toLocaleString("vi-VN")} lít
+                            Dưới định mức {quota?.toLocaleString(locale)} lít
                           </div>
                         )}
                         <div className="grid grid-cols-2 gap-1.5">
@@ -1300,8 +1302,8 @@ export default function MachineAssignmentList() {
                           <td className="whitespace-nowrap px-3 py-2.5 font-semibold text-slate-800">{item.ca_han || "—"}</td>
                           <td className="px-3 py-2.5 font-mono text-slate-800">{item.ma_may || "Chưa gán máy"}</td>
                           <td className="px-3 py-2.5 text-slate-900">{item.ten_tho_han}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">{item.so_luong_thuc_hien.toLocaleString("vi-VN")}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-rose-600">{item.so_luong_loi.toLocaleString("vi-VN")}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums">{item.so_luong_thuc_hien.toLocaleString(locale)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-rose-600">{item.so_luong_loi.toLocaleString(locale)}</td>
                           <td className="px-3 py-2.5">
                             <span className={status === "Đạt" ? "font-semibold text-emerald-700" : status === "Không đạt" ? "font-semibold text-rose-700" : "text-slate-600"}>
                               {status}
@@ -1666,7 +1668,7 @@ export default function MachineAssignmentList() {
                 </strong>{" "}
                 lần cấp · tổng đã đổ{" "}
                 <strong className="font-mono font-semibold tabular-nums text-emerald-700">
-                  {(oilHistoryMachine ? addedTotalByMachine.get(oilHistoryMachine.id) ?? 0 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} lít
+                  {(oilHistoryMachine ? addedTotalByMachine.get(oilHistoryMachine.id) ?? 0 : 0).toLocaleString(locale, { maximumFractionDigits: 1 })} lít
                 </strong>
               </span>
               <button
@@ -1703,18 +1705,18 @@ export default function MachineAssignmentList() {
                           {formatFuelDate(row.date)}
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums text-slate-900">
-                          {row.added.toLocaleString("vi-VN")}{" "}
+                          {row.added.toLocaleString(locale)}{" "}
                           <span className="font-sans font-medium text-slate-500">{row.unit}</span>
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono text-slate-800">
                           {row.engineOilLiters
-                            ? `${row.engineOilLiters.toLocaleString("vi-VN")} lít${row.generatorHours ? ` · ${row.generatorHours.toLocaleString("vi-VN")} giờ` : ""}`
+                            ? `${row.engineOilLiters.toLocaleString(locale)} lít${row.generatorHours ? ` · ${row.generatorHours.toLocaleString(locale)} giờ` : ""}`
                             : "—"}
                         </td>
                         <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums text-emerald-800">
                           {row.hasActual ? (
                             <>
-                              {row.liters.toLocaleString("vi-VN")}{" "}
+                              {row.liters.toLocaleString(locale)}{" "}
                               <span className="font-sans font-medium text-slate-500">{row.unit}</span>
                             </>
                           ) : "—"}

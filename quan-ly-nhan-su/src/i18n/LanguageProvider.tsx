@@ -12,9 +12,12 @@ import {
 import { PHRASES as UI_PHRASES, ROLE_PARTS } from "./phrases";
 import { deaccent, hasVietnameseDiacritics } from "./deaccent";
 import { PHRASES_DATA } from "./phrases.data";
+import { REVIEW_PHRASES } from "./phrases.review";
+import { translateReview } from "./reviewTranslation";
+import { ACCEPTANCE_LOG_PHRASES } from "./acceptanceLog.en";
 
 // UI_PHRASES thắng khi trùng khóa (bản dịch giao diện chuẩn hơn).
-const PHRASES: Record<string, string> = { ...PHRASES_DATA, ...UI_PHRASES };
+const PHRASES: Record<string, string> = { ...PHRASES_DATA, ...UI_PHRASES, ...REVIEW_PHRASES, ...ACCEPTANCE_LOG_PHRASES };
 
 export type Lang = "vi" | "en";
 
@@ -39,17 +42,25 @@ const STORAGE_KEY = "app-lang";
 const ATTR_TARGETS = ["placeholder", "title", "aria-label", "alt"] as const;
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "CODE", "PRE"]);
 
-function translate(raw: string): string {
+export function translate(raw: string): string {
   if (!raw) return raw;
   const lead = raw.match(/^\s*/)?.[0] ?? "";
   const trail = raw.match(/\s*$/)?.[0] ?? "";
   const core = raw.slice(lead.length, raw.length - trail.length);
   if (!core) return raw;
+  const reviewed = translateReview(core);
+  if (reviewed !== undefined) return lead + reviewed + trail;
   const exact = PHRASES[core];
   if (exact) return lead + exact + trail;
   // Chuỗi JSX xuống dòng chứa nhiều khoảng trắng/xuống dòng: chuẩn hoá về một khoảng trắng.
   const flat = core.replace(/\s+/g, " ");
   if (flat !== core && PHRASES[flat]) return lead + PHRASES[flat] + trail;
+  // React frequently splits a label, count and punctuation into separate text
+  // nodes. Translate the same reviewed label with its trailing colon.
+  if (core.endsWith(":")) {
+    const label = PHRASES[core.slice(0, -1).trim()];
+    if (label) return lead + label + ":" + trail;
+  }
 
   // "30 ngày" -> "30 days"; tên người có dấu -> không dấu (bản EN dùng tên không dấu thống nhất).
   const days = core.match(/^(\d+) ngày$/);
@@ -286,7 +297,15 @@ function translateTextNode(node: Text) {
     if (shouldSkip(node.parentElement)) return;
     const orig = node.nodeValue ?? "";
     const next = translate(orig);
-    if (next !== orig) node.nodeValue = next;
+    if (next !== orig) {
+      // An <option> without value derives its submitted value from its text.
+      // Translating that text must not change filter/status/database values.
+      const option = node.parentElement;
+      if (option?.tagName === "OPTION" && !option.hasAttribute("value")) {
+        option.setAttribute("value", option.textContent ?? orig);
+      }
+      node.nodeValue = next;
+    }
   } catch {
     /* bỏ qua node lỗi */
   }

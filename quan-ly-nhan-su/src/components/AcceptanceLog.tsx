@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useLanguage } from "@/i18n/LanguageProvider";
 import { createPortal } from "react-dom";
 import { acceptanceLog, type AcceptanceEntry, type AcceptanceResult } from "@/data/acceptanceLog";
 
@@ -110,6 +111,7 @@ function ImageDialog({ entry, onClose }: { entry: AcceptanceEntry; onClose: () =
 }
 
 export default function AcceptanceLog() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [viewing, setViewing] = useState<AcceptanceEntry | null>(null);
   const [query, setQuery] = useState("");
@@ -129,12 +131,13 @@ export default function AcceptanceLog() {
         (e) =>
           !q ||
           [e.item, e.requirement, e.solution, e.before, e.after]
+            .flatMap((text) => [text, t(text)])
             .join(" ")
             .toLowerCase()
             .includes(q),
       )
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [query, date, result]);
+  }, [query, date, result, t]);
 
   return (
     <div className="flex flex-col gap-4">
