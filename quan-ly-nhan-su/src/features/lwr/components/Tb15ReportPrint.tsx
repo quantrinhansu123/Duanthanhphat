@@ -114,12 +114,9 @@ function ReportPrint({
   const schemeName = named(parameters, "Sơ đồ tải");
   const summary: Check[] = [
     { name: "Bán kính đường cong", unit: "m", value: amount(input.radius, 1), requirement: "Đường thẳng hoặc R ≥ 300", verdict: pass(radiusOk) },
-    { name: "Nhiệt độ khóa thiết kế", unit: "°C", value: temp(te), requirement: "4.4.2-1", verdict: pass(passedRiseLock && passedDropLock) },
+    { name: "Nhiệt độ khóa thiết kế", unit: "°C", value: amount(te, 0), requirement: "4.4.2-1", verdict: pass(passedRiseLock && passedDropLock) },
     { name: "Giới hạn trên nhiệt độ khoá ray", unit: "°C", value: temp(bandHigh), requirement: "Tu = Te + biên độ", verdict: "—" },
     { name: "Giới hạn dưới nhiệt độ khoá ray", unit: "°C", value: temp(bandLow), requirement: "Td = Te − biên độ", verdict: "—" },
-    { name: "Biên độ giảm nhiệt độ", unit: "°C", value: temp(dropActual), requirement: `≤ ${temp(result.dropStrength)}`, verdict: pass(dropActual <= result.dropStrength) },
-    ...(showUniform ? [{ name: "Biên độ tăng nhiệt độ theo B.0.3", unit: "°C", value: temp(riseActual), requirement: `≤ ${temp(result.riseUniform)}`, verdict: pass(riseActual <= result.riseUniform) }] : []),
-    ...(showIrregular ? [{ name: "Biên độ tăng nhiệt độ theo B.0.4", unit: "°C", value: result.riseIrregular === null ? "—" : temp(riseActual), requirement: result.riseIrregular === null ? "Không tính" : `≤ ${temp(result.riseIrregular)}`, verdict: result.riseIrregular === null ? "—" as const : pass(riseActual <= result.riseIrregular) }] : []),
     { name: "Biên tăng nhiệt độ lớn nhất ΔTu,max", unit: "°C", value: temp(riseActual), requirement: `≤ [ΔTu] ${temp(result.riseLimit)}`, verdict: pass(riseActual <= result.riseLimit) },
     { name: "Biên giảm nhiệt độ lớn nhất ΔTd,max", unit: "°C", value: temp(dropActual), requirement: `≤ [ΔTd] ${temp(result.dropStrength)}`, verdict: pass(dropActual <= result.dropStrength) },
     { name: "Cường độ ray", unit: "MPa", value: amount(total), requirement: `≤ ${amount(result.stressLimit)}`, verdict: pass(total <= result.stressLimit) },
@@ -168,9 +165,16 @@ function ReportPrint({
         ["Ứng suất bổ sung", "σf", "MPa", considered(input.additionalStress)],
         ["Ứng suất sức kéo / hãm", "σz", "MPa", considered(input.brakingStress)],
         ["Hệ số an toàn", "K", "—", amount(input.safety, 2)],
-        ["Thông số sức cản ngang của nền đá", "q₀; B; Z; C; N", "—", input.irregular ? [input.irregular.q0, input.irregular.B, input.irregular.Z, input.irregular.C, input.irregular.N].map((value) => amount(value, 2)).join("; ") : "—"],
-        ["Thông số mô men cản của phụ kiện", "H; μ", "—", input.irregular ? `${amount(input.irregular.H, 0)}; ${amount(input.irregular.mu, 2)}` : "—"],
-        ["Thông số độ cong ban đầu của đường ray", "l₀; i₀; ΔP", "cm; ‰; kN", input.irregular ? `${amount(input.irregular.l0, 0)}; ${amount(input.irregular.i0Permil, 2)}; ${amount(input.irregular.dpKn, 2)}` : "—"],
+        ...(showUniform ? [
+          ["Sức cản ngang tương đương của nền đá", "Q", "N/cm", amount(uniform.ballast, 2)],
+          ["Độ cứng gối ray và cự ly nút", "D; a", "N/mm; mm", `${amount(input.seatStiffness * 1000, 0)}; ${amount(input.spacing * 1000, 0)}`],
+          ["Độ cứng tương đối của đường ray", "k", "1/mm", amount(result.k, 8)],
+        ] : []),
+        ...(showIrregular ? [
+          ["Thông số sức cản ngang của nền đá", "q₀; B; Z; C; N", "N/cm; —", input.irregular ? [input.irregular.q0, input.irregular.B, input.irregular.Z, input.irregular.C, input.irregular.N].map((value) => amount(value, 2)).join("; ") : "—"],
+          ["Thông số mô men cản của phụ kiện", "H; μ", "N·cm/cm; —", input.irregular ? `${amount(input.irregular.H, 0)}; ${amount(input.irregular.mu, 2)}` : "—"],
+          ["Thông số độ cong ban đầu của đường ray", "l₀; i₀; ΔP", "cm; ‰; kN", input.irregular ? `${amount(input.irregular.l0, 0)}; ${amount(input.irregular.i0Permil, 2)}; ${amount(input.irregular.dpKn, 2)}` : "—"],
+        ] : []),
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
     },
     {
@@ -244,7 +248,6 @@ function ReportPrint({
         ["Ứng suất bổ sung", "σf", "MPa", considered(input.additionalStress)],
         ["Ứng suất sức kéo / hãm", "σz", "MPa", considered(input.brakingStress)],
         ["Tổng ứng suất tác dụng", "σđế + σt + σf + σz", "MPa", amount(total)],
-        ["Kiểm tra cường độ ray", "—", "—", total <= result.stressLimit ? "Đạt" : "Không đạt"],
         ["Biên độ giảm nhiệt cho phép, [ΔTd] = ([σ] − σđế − σf − σz) / (E · α)", "[ΔTd]", "°C", temp(result.dropStrength)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
     },
@@ -288,12 +291,11 @@ function ReportPrint({
         ["Nhiệt độ ray trung bình", "Ttb", "°C", temp(meanRail)],
         ["Biên độ giảm nhiệt cho phép", "[ΔTd]", "°C", temp(result.dropStrength)],
         [lockRiseLabel, "[ΔTu]", "°C", temp(result.riseLimit)],
-        ["Nhiệt độ khóa thiết kế", "Te", "°C", temp(te)],
+        ["Nhiệt độ khóa thiết kế", "Te", "°C", amount(te, 0)],
         ["Giới hạn trên nhiệt độ khoá ray", "Tu", "°C", temp(bandHigh)],
         ["Giới hạn dưới nhiệt độ khoá ray", "Td", "°C", temp(bandLow)],
         ["Biên độ khóa", "—", "°C", `±${temp(input.lockTolerance)}`],
         ["Dải nhiệt độ khóa đường thiết kế", "Te ± Δ", "°C", `${temp(bandLow)} – ${temp(bandHigh)}`],
-        ["Biên độ giảm nhiệt thực tế", "ΔTd,max", "°C", temp(dropActual)],
         ["Biên độ tăng nhiệt thực tế", "ΔTu,max", "°C", temp(riseActual)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
       note: "Tu = Te + biên độ (4.4.3-1). Td = Te − biên độ (4.4.3-2). ΔTu,max = Tmax − Td. ΔTd,max = Tu − Tmin.",
@@ -303,7 +305,6 @@ function ReportPrint({
       lines: [
         ["Khe đứt tính toán", "λ", "mm", amount(gap)],
         ["Giới hạn khe đứt", "[λ]", "mm", amount(input.gapLimit, 1)],
-        ["Biên độ giảm nhiệt thực tế", "ΔTd,max", "°C", temp(dropActual)],
       ].map(([name, symbol, unit, value]) => ({ name, symbol, unit, value })),
       note: "Khe đứt λ = E·F·(α·ΔTd,max)² / r, so với giới hạn đã nhập.",
     },
@@ -328,7 +329,8 @@ function ReportPrint({
     setPdfBusy(true);
     try {
       const sheets = [...document.querySelectorAll<HTMLElement>("#tb15-report-print .print-sheet")];
-      await exportPagesPdf(sheets, "Bao-cao-kiem-toan-CWR", "margin:0;box-shadow:none;width:210mm", "tb15-report-print");
+      const filename = [profile.project.trim(), profile.code.trim()].filter(Boolean).join(" - ") || "Bao-cao-kiem-toan-CWR";
+      await exportPagesPdf(sheets, filename, "margin:0;box-shadow:none;width:210mm", "tb15-report-print");
     } catch (error) {
       setPdfNote(error instanceof Error ? error.message : "Không tải được PDF.");
     } finally {
@@ -380,8 +382,8 @@ function ReportPrint({
       </div>
       <div className="print-stage">
         {pages.map((page) => (
-          <article key={page.title} className="print-sheet">
-            <PrintFrame>
+          <article key={page.title} className={page.wheels ? "print-sheet print-sheet-wheels" : "print-sheet"}>
+            <PrintFrame top={page.wheels ? "10mm" : undefined} bottom={page.wheels ? "4mm" : undefined}>
               <header className="doc-head">
                 <div className="brand">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -405,8 +407,10 @@ function ReportPrint({
               {page.lines ? <LineTable lines={page.lines} /> : null}
               {page.checks ? <CheckTable rows={page.checks} /> : null}
               {page.note ? <p className="note">{page.note}</p> : null}
-              <Signatures author={profile.author} checker={profile.checker} approver={profile.approver} />
-              <p className="foot">Mẫu báo cáo kiểm toán CWR · {profile.standard || "TB 10015-2012"}</p>
+              <footer className="sheet-footer">
+                <Signatures author={profile.author} checker={profile.checker} approver={profile.approver} />
+                <p className="foot">Mẫu báo cáo kiểm toán CWR · {profile.standard || "TB 10015-2012"}</p>
+              </footer>
             </PrintFrame>
           </article>
         ))}
@@ -492,7 +496,9 @@ function WheelTable({ input, result }: { input: GroundCheckInput; result: Ground
   const maxSeat = Math.max(...result.sections.map((section) => section.seatLoad));
   return (
     <>
-      <Tb15AxleDiagram fit title="" wheels={diagramWheels(input.wheels)} />
+      <div className="wheel-diagram">
+        <Tb15AxleDiagram fit title="" wheels={diagramWheels(input.wheels)} />
+      </div>
       <p className="note">Sơ đồ tải: {input.wheels.length} bánh. Tải tĩnh là Y của từng bánh. Trục 1 ở x = 0.</p>
       <h2>Tổng hợp kết quả tính nội lực tại từng mặt cắt bánh xe</h2>
       <div className="sheet wheels">
@@ -611,6 +617,13 @@ const PRINT_CSS = `
 #tb15-report-print .who { min-height: 14mm; margin-top: 8mm; font-weight: 700; }
 #tb15-report-print .line { margin: 1mm 4mm 0; border-top: 0.25mm solid #0047AB; padding-top: 1.4mm; font-size: 8pt; color: #64748b; }
 #tb15-report-print .foot { margin-top: 5mm; padding-top: 2mm; border-top: 0.2mm solid #c5d4ea; font-size: 7.5pt; color: #64748b; text-align: center; }
+#tb15-report-print .sheet-footer { display: flow-root; break-inside: avoid; }
+#tb15-report-print .print-sheet-wheels .wheel-diagram svg { max-height: 27mm; }
+#tb15-report-print .print-sheet-wheels h2 { margin-top: 2mm; padding-block: 0.8mm; }
+#tb15-report-print .print-sheet-wheels .sheet-row > div { padding-block: 0.35mm; line-height: 1.2; }
+#tb15-report-print .print-sheet-wheels .sign-row { margin-top: 3mm; }
+#tb15-report-print .print-sheet-wheels .who { margin-top: 2mm; }
+#tb15-report-print .print-sheet-wheels .foot { margin-top: 2mm; }
 #tb15-report-print .profile tr { break-inside: avoid; }
 @media print {
   @page { size: A4 portrait; margin: 0; }
@@ -619,6 +632,7 @@ const PRINT_CSS = `
   #tb15-report-print .print-toolbar { display: none !important; }
   #tb15-report-print .print-stage { display: contents; }
   #tb15-report-print .print-sheet { width: auto; min-height: 0; margin: 0; box-shadow: none; break-after: page; }
+  #tb15-report-print .print-sheet-wheels { padding-block: 5mm 2mm; }
   #tb15-report-print .print-sheet:last-child { break-after: auto; }
 }
 `;
