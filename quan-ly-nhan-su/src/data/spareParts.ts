@@ -17,6 +17,8 @@ export type SparePart = {
   note: string;
   /** Tồn kho chia theo vị trí (kho / dự án). Có dữ liệu thì stockQty = tổng. */
   locations?: StockSplit[];
+  /** Khách hàng liên quan. undefined = DB chưa có cột khach_hang (chưa chạy migration). */
+  customer?: string;
   /** URL ảnh phụ tùng. undefined = DB chưa có cột anh_url. */
   imageUrl?: string;
 };

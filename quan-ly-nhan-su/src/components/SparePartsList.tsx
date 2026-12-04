@@ -73,6 +73,7 @@ export default function SparePartsList() {
   const [manufacturerFilter, setManufacturerFilter] = useState("");
   const [modelFilter, setModelFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [nameQuery, setNameQuery] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -89,6 +90,11 @@ export default function SparePartsList() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
   }, [list]);
 
+  const customers = useMemo(() => {
+    const set = new Set(list.map((item) => (item.customer ?? "").trim()).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "vi"));
+  }, [list]);
+
   const models = useMemo(() => {
     const set = new Set<string>([...MACHINE_MODELS]);
     for (const item of list) for (const model of item.compatibleModels) set.add(model);
@@ -99,14 +105,15 @@ export default function SparePartsList() {
     const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
     const q = fold(nameQuery.trim());
     return list.filter((row) => {
-      if (q && !fold(`${row.name} ${row.code}`).includes(q)) return false;
+      if (q && !fold(`${row.name} ${row.code} ${row.customer ?? ""}`).includes(q)) return false;
       if (manufacturerFilter && row.manufacturer !== manufacturerFilter) return false;
+      if (customerFilter && (row.customer ?? "").trim() !== customerFilter) return false;
       if (modelFilter && !row.compatibleModels.includes(modelFilter)) return false;
       if (categoryFilter && row.category !== categoryFilter) return false;
       if (statusFilter && row.status !== statusFilter) return false;
       return true;
     });
-  }, [list, manufacturerFilter, modelFilter, categoryFilter, statusFilter, nameQuery]);
+  }, [list, manufacturerFilter, customerFilter, modelFilter, categoryFilter, statusFilter, nameQuery]);
   const paged = usePaged(filtered);
 
   const lowStockCount = filtered.filter((row) => row.status === "Sắp hết" || row.status === "Hết hàng").length;
@@ -202,6 +209,9 @@ export default function SparePartsList() {
       status,
       note: form.note.trim(),
       unit: form.unit.trim() || "cái",
+      // Không gửi khach_hang khi DB chưa có cột và người dùng không nhập → vẫn lưu được như cũ.
+      customer: (form.customer ?? "").trim().slice(0, 200)
+        || (modal?.mode === "edit" && modal.row.customer !== undefined ? "" : undefined),
     };
 
     if (!persisted) {
@@ -293,6 +303,17 @@ export default function SparePartsList() {
             ))}
           </select>
           <select
+            value={customerFilter}
+            onChange={(event) => setCustomerFilter(event.target.value)}
+            className="h-10 w-full min-w-0 sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs outline-hidden focus:border-[#0047AB] sm:text-sm"
+            aria-label="Lọc theo khách hàng"
+          >
+            <option value="">Tất cả khách hàng</option>
+            {customers.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+          <select
             value={modelFilter}
             onChange={(event) => setModelFilter(event.target.value)}
             className="h-10 w-full min-w-0 sm:w-auto sm:min-w-[150px] sm:flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs outline-hidden focus:border-[#0047AB] sm:text-sm"
@@ -332,8 +353,8 @@ export default function SparePartsList() {
               value={nameQuery}
               onChange={(event) => setNameQuery(event.target.value)}
               autoComplete="off"
-              placeholder="Tìm theo tên hoặc mã..."
-              aria-label="Tìm theo tên"
+              placeholder="Tìm theo tên, mã hoặc khách hàng..."
+              aria-label="Tìm theo tên, mã hoặc khách hàng"
               className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-xs outline-hidden focus:border-[#0047AB] sm:text-sm"
             />
           </div>
@@ -360,7 +381,7 @@ export default function SparePartsList() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px] border-collapse text-left text-xs sm:text-sm">
+          <table className="w-full min-w-[1300px] border-collapse text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wider text-slate-600">
                 <th className="w-10 py-3 pl-4">
@@ -375,6 +396,7 @@ export default function SparePartsList() {
                 </th>
                 <th className="px-4 py-3">Mã / Tên</th>
                 <th className="px-3.5 py-3">Nhà sản xuất</th>
+                <th className="px-3.5 py-3">Khách hàng</th>
                 <th className="px-3.5 py-3">Model máy</th>
                 <th className="px-3.5 py-3">Nhóm</th>
                 <th className="px-3.5 py-3 text-right">Tồn kho</th>
@@ -409,6 +431,7 @@ export default function SparePartsList() {
                     </div>
                   </td>
                   <td className="px-3.5 py-3 text-slate-700">{row.manufacturer}</td>
+                  <td className="px-3.5 py-3 text-slate-700">{row.customer?.trim() || "—"}</td>
                   <td className="px-3.5 py-3">
                     <div className="flex flex-wrap gap-1">
                       {row.compatibleModels.map((model) => (
@@ -450,7 +473,7 @@ export default function SparePartsList() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={showUnitPrice ? 9 : 8} className="px-4 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={showUnitPrice ? 10 : 9} className="px-4 py-12 text-center text-sm text-slate-500">
                     Chưa có phụ tùng phù hợp.
                   </td>
                 </tr>
@@ -569,6 +592,21 @@ export default function SparePartsList() {
                   placeholder="VD: Chengdu Aigre Technology / TCW"
                   className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs outline-hidden focus:border-[#0047AB] disabled:bg-slate-100 sm:text-sm"
                 />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700 sm:text-[13px]">
+                Khách hàng
+                <input
+                  value={form.customer ?? ""}
+                  disabled={readOnly}
+                  maxLength={200}
+                  list="spare-part-customers"
+                  onChange={(event) => setForm((current) => ({ ...current, customer: event.target.value }))}
+                  placeholder="Chọn khách hàng đã có hoặc nhập tên mới"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs outline-hidden focus:border-[#0047AB] disabled:bg-slate-100 sm:text-sm"
+                />
+                <datalist id="spare-part-customers">
+                  {customers.map((item) => <option key={item} value={item} />)}
+                </datalist>
               </label>
               <div className="block text-xs font-semibold text-slate-700 sm:text-[13px]">
                 Model máy tương thích

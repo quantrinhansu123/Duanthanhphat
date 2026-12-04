@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Check: cột Khách hàng – Phụ tùng thay thế / tồn kho</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:24px;color:#0f172a}
+  table{border-collapse:collapse;width:100%;max-width:960px;margin:12px 0}
+  th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;font-size:14px}
+  th{background:#f1f5f9}
+  .log{max-width:960px;border-left:4px solid #0047AB;padding:8px 14px;background:#f8fafc}
+</style>
+</head>
+<body>
+<h1>Cột Khách hàng – Phụ tùng thay thế (tồn kho)</h1>
+<h2>Bảng hiện tại</h2>
+<table>
+<tr><th>#</th><th>Mục</th><th>Sửa thành / quy tắc</th></tr>
+<tr><td>1</td><td>Danh sách phụ tùng</td><td>Thêm cột «Khách hàng» sau «Nhà sản xuất»; rỗng hiển thị «—».</td></tr>
+<tr><td>2</td><td>Form Thêm / Sửa / Xem</td><td>Ô «Khách hàng» (tối đa 200 ký tự), gợi ý các khách hàng đã dùng, cho phép nhập tên mới.</td></tr>
+<tr><td>3</td><td>Bộ lọc &amp; tìm kiếm</td><td>Thêm lọc «Tất cả khách hàng»; ô tìm theo tên / mã / khách hàng.</td></tr>
+<tr><td>4</td><td>Database</td><td>Cột <code>phu_tung_thay_the.khach_hang text not null default ''</code> (migration_20261204_phu_tung_khach_hang.sql). Dòng cũ = ''. Chưa chạy migration: danh sách vẫn tải/lưu bình thường, chỉ báo lỗi khi nhập khách hàng.</td></tr>
+</table>
+<h2>Lịch sử thay đổi</h2>
+<div class="log"><b>2026-12-04</b> – Thêm trường Khách hàng vào luồng phụ tùng/tồn kho (danh sách, form, lọc, tìm kiếm, migration). Không đụng dữ liệu cũ.</div>
+</body>
+</html>
