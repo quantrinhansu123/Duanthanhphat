@@ -2894,7 +2894,7 @@ export default function OverviewDashboard() {
                   <th className="min-w-[120px] px-3.5 py-2.5">Trạng thái</th>
                   <th className="px-3.5 py-2.5 text-right">{isAllDates ? "KH dự kiến" : "KH kỳ lọc"}</th>
                   <th className="px-3.5 py-2.5 text-right">Thực hiện SX</th>
-                  <th className="px-3.5 py-2.5 text-right">Đạt</th>
+                  <th className="px-3.5 py-2.5 text-right">Đã thí nghiệm</th>
                   <th className="px-3.5 py-2.5 text-right">Lỗi</th>
                   <th className="min-w-[120px] px-3.5 py-2.5">Tiến độ</th>
                 </tr>

@@ -2102,6 +2102,7 @@ export const PHRASES: Record<string, string> = {
   "Thí nghiệm": "Testing",
   "Thu nhỏ biểu đồ lũy kế": "Shrink the cumulative chart",
   "Thực hiện SX": "Production done",
+  "Đã thí nghiệm": "Tested",
   "Tiến độ = Thực hiện SX ÷ KH dự kiến. Đạt và Lỗi chỉ tính mối sản xuất đã có kết quả thí nghiệm.": "Progress = Production done ÷ Planned. Pass and Defect only count production welds that have test results.",
   "Tiến độ": "Progress",
   "Tìm chức năng": "Find a function",
