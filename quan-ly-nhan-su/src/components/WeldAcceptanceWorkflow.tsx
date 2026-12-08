@@ -8,6 +8,7 @@ import GtusRfiDialog from "@/components/GtusRfiDialog";
 import PendingDialog from "@/components/PendingDialog";
 import { useBbntScan } from "@/components/useBbntScan";
 import GtusAcceptanceTab, { gtusTicketNo } from "@/components/GtusAcceptanceTab";
+import AcceptanceSummaryTab from "@/components/AcceptanceSummaryTab";
 import { loadProjectOptions } from "@/lib/projectsDb";
 import { loadGtusCandidates, type GtusCandidate, loadRfiCandidates, loadRfiDetail, loadRfis, loadRfiNumber, deleteRfi, publishRfi, saveWeldPayments, setRfiChildSign, setRfiPending, rfiPendingInfo, bbntScanInfo, updateRfi, type RecordSet, type RfiSummary, type RfiWeld } from "@/lib/weldQualityClient";
 import { rfiScope, type RfiCandidate, type RfiCandidateFilter } from "@/lib/weldAcceptance";
@@ -128,7 +129,7 @@ function inferRoutes(welds: { ma_diem?: string | null }[]): { upper: boolean; lo
 export default function WeldAcceptanceWorkflow() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
-  type Mode = "rfi" | SplitKind | "gtus";
+  type Mode = "rfi" | SplitKind | "gtus" | "tong-hop";
   const [mode, setMode] = useState<Mode>("rfi");
   // Modal «Duyệt siêu âm luôn?» → Có: sang tab siêu âm và mở sẵn phiếu vừa chuyển.
   const [openUltrasoundId, setOpenUltrasoundId] = useState<string | null>(null);
@@ -188,6 +189,7 @@ export default function WeldAcceptanceWorkflow() {
           ["hinh-hoc", "Nghiệm thu Hình Học"],
           ["sieu-am", "Nghiệm thu Siêu âm"],
           ["gtus", "Giải toả ứng suất"],
+          ["tong-hop", "Tổng hợp nghiệm thu"],
         ] as const).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
             className={`relative shrink-0 cursor-pointer rounded-t-xl border-2 border-b-0 px-3 text-xs font-bold transition-colors sm:px-4 sm:text-sm ${mode === id
@@ -200,7 +202,8 @@ export default function WeldAcceptanceWorkflow() {
       <div className="rounded-b-xl rounded-tr-xl border-2 border-[#0047AB] bg-white p-3 sm:p-4">
         {!projectId ? <p className="text-sm text-slate-500">Chọn dự án.</p> : (<>
         {mode === "gtus" && <GtusAcceptanceTab key={projectId} projectId={projectId} projectName={projectName} />}
-        {mode !== "rfi" && mode !== "gtus" && (
+        {mode === "tong-hop" && <AcceptanceSummaryTab key={projectId} projectId={projectId} />}
+        {mode !== "rfi" && mode !== "gtus" && mode !== "tong-hop" && (
           <div className="mb-4">
             {/* Phiếu được phát trong tab RFI; hai tab chuyên môn dùng để duyệt và xem hồ sơ. */}
             <SplitWeldAcceptance key={projectId + mode} project={projectId} projectName={projectName}

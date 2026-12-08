@@ -1,0 +1,31 @@
+{
+  "rfi": {
+    "id": "74f80c48-831e-48f7-9d25-6a1687a988d9",
+    "du_an_id": "2370b59d-acd5-40a9-9f3f-94445a648a1a",
+    "so_phieu": "RFI-004",
+    "ngay_moi": "2026-11-06",
+    "nguoi_lap": "0392828637@thanhphat.vn",
+    "thong_tin": {
+      "ben_moi": "Tập đoàn Đường sắt Quốc gia Việt Nam",
+      "pham_vi": "",
+      "ben_nhan": "",
+      "dia_diem": "Lý trình: Từ Km 3+862.74 đến Km 4+862.74",
+      "loai_rfi": "nghiem-thu",
+      "tuyen_ha": "",
+      "gio_bat_dau": "09:30",
+      "tuyen_thuong": "1"
+    },
+    "trang_thai": "Đã phát hành",
+    "created_at": "2026-11-06T15:04:18.610587+00:00"
+  },
+  "dot": [
+    {
+      "id": "548f51a5-6293-4382-8b63-06163ee71d3e",
+      "ngay_nghiem_thu": "2026-11-07",
+      "thong_tin": {
+        "draft": true,
+        "nguon": "phat_rfi"
+      }
+    }
+  ]
+}
