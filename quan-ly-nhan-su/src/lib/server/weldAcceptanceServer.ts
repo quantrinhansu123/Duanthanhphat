@@ -1287,8 +1287,8 @@ export async function listSplitRecords(projectId: string, kind: "hinh-hoc" | "si
   const tickets = await fetchAll<{ id: string; so_phieu: string; ngay_nghiem_thu: string; nguoi_nghiem_thu: string | null; da_ky: boolean | null; nguoi_ky: string | null; ngay_ky: string | null }>((a, b) =>
     db().from("phieu_nt_tach").select("id,so_phieu,ngay_nghiem_thu,nguoi_nghiem_thu,da_ky,nguoi_ky,ngay_ky").eq("du_an_id", projectId).eq("loai", kind)
       .not("ngay_nghiem_thu", "is", null).order("ngay_nghiem_thu", { ascending: false }).order("so_phieu").range(a, b));
-  const items = await chunkedPages<{ phieu_id: string; ket_qua: string | null }>(tickets.map((t) => t.id),
-    (ids, a, b) => db().from("phieu_nt_tach_moi").select("phieu_id,ket_qua").in("phieu_id", ids).order("phieu_id").order("moi_han_id").range(a, b));
+  const items = await chunkedPages<{ phieu_id: string; moi_han_id: string; ket_qua: string | null }>(tickets.map((t) => t.id),
+    (ids, a, b) => db().from("phieu_nt_tach_moi").select("phieu_id,moi_han_id,ket_qua").in("phieu_id", ids).order("phieu_id").order("moi_han_id").range(a, b));
   return tickets.map((t) => {
     const rows = items.filter((i) => i.phieu_id === t.id);
     return { ...t, da_ky: Boolean(t.da_ky), tong_moi: rows.length, dat: rows.filter((r) => r.ket_qua === "Đạt").length };

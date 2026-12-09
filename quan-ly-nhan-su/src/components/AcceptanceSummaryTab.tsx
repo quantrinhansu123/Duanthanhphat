@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadGeometryRecord, loadSplitRecords, type RecordSet, type SplitRecordSummary } from "@/lib/weldQualityClient";
+import { loadSplitRecords, type SplitRecordSummary } from "@/lib/weldQualityClient";
 import { parseChainageMeters } from "@/lib/weldAcceptance";
 
 type Summary = { id: string; number: string; date: string; route: string; range: string; count: number };
@@ -38,13 +38,7 @@ export default function AcceptanceSummaryTab({ projectId }: { projectId: string 
       setLoading(true); setError(""); setRows([]); setSelected(new Set());
       try {
         const { records } = await loadSplitRecords(projectId, "sieu-am");
-        const result: Summary[] = [];
-        for (let i = 0; i < records.length; i += 8) {
-          const part = records.slice(i, i + 8);
-          const details = await Promise.all(part.map((ticket) => loadGeometryRecord(ticket.id)));
-          result.push(...part.map((ticket, index) => summarize(ticket, details[index])));
-        }
-        if (!cancelled) setRows(result.filter((row) => row.count > 0).sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number, "vi", { numeric: true })));
+        if (!cancelled) setRows(records.map(summarize).filter((row) => row.count > 0).sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number, "vi", { numeric: true })));
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : "Không tải được biên bản nghiệm thu."); }
       finally { if (!cancelled) setLoading(false); }
     }
@@ -52,8 +46,25 @@ export default function AcceptanceSummaryTab({ projectId }: { projectId: string 
   }, [projectId]);
   const chosen = useMemo(() => rows.filter((row) => selected.has(row.id)), [rows, selected]);
   function toggle(id: string) { setSelected((previous) => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
+  async function exportExcel() {
+    const XLSX = await import("xlsx");
+    const data = chosen.map((row, index) => ({
+      STT: index + 1,
+      "Đối tượng nghiệm thu": "Mối hàn ray và thí nghiệm siêu âm",
+      "Đơn vị": "mối",
+      "Khối lượng": row.count,
+      MHBB: row.number,
+      "Ngày nghiệm thu": row.date.split("-").reverse().join("/"),
+      Tuyến: row.route,
+      "Lý trình nghiệm thu": row.range,
+    }));
+    const sheet = XLSX.utils.json_to_sheet(data);
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Tong hop nghiem thu");
+    XLSX.writeFile(book, `tong-hop-nghiem-thu-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Tổng hợp nghiệm thu</h2><p className="text-sm text-slate-600">Chọn biên bản siêu âm đã nghiệm thu để lập danh sách tổng hợp.</p></div><span className="text-sm font-semibold">Đã chọn {chosen.length} biên bản · {chosen.reduce((sum, row) => sum + row.count, 0)} mối</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Tổng hợp nghiệm thu</h2><p className="text-sm text-slate-600">Chọn biên bản siêu âm đã nghiệm thu để lập danh sách tổng hợp.</p></div><div className="flex items-center gap-3"><span className="text-sm font-semibold">Đã chọn {chosen.length} biên bản · {chosen.reduce((sum, row) => sum + row.count, 0)} mối</span><button type="button" onClick={() => void exportExcel()} disabled={chosen.length === 0} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">Tải Excel</button></div></div>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <div className="overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[900px] text-sm"><thead className="bg-slate-100 text-left"><tr><th className="p-3"><input type="checkbox" aria-label="Chọn tất cả biên bản" checked={rows.length > 0 && selected.size === rows.length} onChange={(event) => setSelected(event.target.checked ? new Set(rows.map((row) => row.id)) : new Set())} /></th>{["STT", "Đối tượng nghiệm thu", "Đơn vị", "Khối lượng", "MHBB", "Ngày nghiệm thu", "Tuyến", "Lý trình nghiệm thu"].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id} className="border-t border-slate-200"><td className="p-3"><input type="checkbox" aria-label={`Chọn biên bản ${row.number}`} checked={selected.has(row.id)} onChange={() => toggle(row.id)} /></td><td className="p-3">{index + 1}</td><td className="p-3">Mối hàn ray và thí nghiệm siêu âm</td><td className="p-3">mối</td><td className="p-3">{row.count}</td><td className="p-3 font-semibold">{row.number}</td><td className="p-3">{row.date.split("-").reverse().join("/")}</td><td className="p-3">{row.route}</td><td className="p-3">{row.range}</td></tr>)}</tbody></table>{loading ? <p className="p-5 text-sm text-slate-500">Đang tải biên bản…</p> : !error && rows.length === 0 ? <p className="p-5 text-sm text-slate-500">Chưa có biên bản siêu âm đã nghiệm thu.</p> : null}</div>
   </div>;
