@@ -8,13 +8,14 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&"
 
 function summarize(ticket: SplitRecordSummary): Summary {
   const fallbackNumber = /\d+/.exec(ticket.so_phieu)?.[0];
-  return ticket.summary ?? {
+  return {
+    ...ticket.summary,
     id: ticket.id,
-    number: fallbackNumber ? `${fallbackNumber.padStart(3, "0")}-FBW/BBNTCV` : ticket.so_phieu,
-    date: String(ticket.ngay_nghiem_thu).slice(0, 10),
-    route: "—",
-    range: "Chưa đủ lý trình",
-    count: ticket.dat,
+    number: ticket.summary?.number ?? (fallbackNumber ? `${fallbackNumber.padStart(3, "0")}-FBW/BBNTCV` : ticket.so_phieu),
+    date: ticket.summary?.date ?? String(ticket.ngay_nghiem_thu).slice(0, 10),
+    route: ticket.summary?.route ?? "—",
+    range: ticket.summary?.range ?? "Chưa đủ lý trình",
+    count: ticket.summary?.count ?? ticket.dat,
   };
 }
 
@@ -59,7 +60,7 @@ export default function AcceptanceSummaryTab({ projectId, projectName }: { proje
     const rowsHtml = chosen.map((row, index) => `<tr><td>${index + 1}</td><td>Mối hàn ray và thí nghiệm siêu âm</td><td>mối</td><td>${row.count}</td><td>${escapeHtml(row.number)}</td><td>${row.date.slice(2).split("-").reverse().join("-")}</td><td>${escapeHtml(row.route)}</td><td>${escapeHtml(row.range)}</td></tr>`).join("");
     const printWindow = window.open("", "_blank", "width=1100,height=800");
     if (!printWindow) return;
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bảng tổng hợp nghiệm thu</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:14px "Times New Roman",serif;color:#000}header{display:grid;grid-template-columns:25mm 1fr 1fr;align-items:center;text-align:center;margin-bottom:8mm}.logo{width:20mm;height:20mm;object-fit:contain}.nation{font-weight:bold;font-size:12px}.motto{font-weight:bold;font-size:12px;border-bottom:1px solid;padding-bottom:3px}.title{font-weight:bold;font-size:16px;text-align:center;margin:5mm 0}.project{text-align:center;margin-bottom:4mm}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 4px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.2}th{font-weight:bold}th:nth-child(1){width:5%}th:nth-child(2){width:20%}th:nth-child(3){width:7%}th:nth-child(4){width:9%}th:nth-child(5){width:14%}th:nth-child(6){width:12%}th:nth-child(7){width:9%}th:nth-child(8){width:24%}td:nth-child(2){white-space:normal;overflow-wrap:anywhere}td:last-child{white-space:normal;overflow-wrap:anywhere}@media print{tr{break-inside:avoid}}</style></head><body><header><img class="logo" src="${window.location.origin}/logo.png"><div class="nation">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br><span class="motto">Độc lập - Tự do - Hạnh phúc</span></div><div><b>CÔNG TY CỔ PHẦN<br>THÀNH PHÁT</b></div></header><div class="title">BẢNG TỔNG HỢP KHỐI LƯỢNG NGHIỆM THU</div><div class="project">Dự án: ${escapeHtml(projectName || "")}</div><table><thead><tr><th>STT</th><th>Đối tượng nghiệm thu</th><th>Đơn vị</th><th>Khối lượng</th><th>MHBB</th><th>Ngày nghiệm thu</th><th>Tuyến</th><th>Lý trình nghiệm thu</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=()=>{const image=document.querySelector('.logo');if(image.complete)window.print();else image.onload=()=>window.print()}</script></body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bảng tổng hợp nghiệm thu</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:14px "Times New Roman",serif;color:#000;margin:0}.title{font-weight:bold;font-size:16px;text-align:center;margin:0 0 3mm}.project{text-align:center;font-size:12px;margin-bottom:5mm}table{width:100%;table-layout:fixed;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 4px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.2}th{font-weight:bold}th:nth-child(1){width:5%}th:nth-child(2){width:20%}th:nth-child(3){width:7%}th:nth-child(4){width:9%}th:nth-child(5){width:14%}th:nth-child(6){width:12%}th:nth-child(7){width:9%}th:nth-child(8){width:24%}td:nth-child(2){white-space:normal;overflow-wrap:anywhere}td:last-child{white-space:normal;overflow-wrap:anywhere}@media print{tr{break-inside:avoid}}</style></head><body><div class="title">BẢNG TỔNG HỢP KHỐI LƯỢNG NGHIỆM THU</div><div class="project">Dự án: ${escapeHtml(projectName || "")}</div><table><thead><tr><th>STT</th><th>Đối tượng nghiệm thu</th><th>Đơn vị</th><th>Khối lượng</th><th>MHBB</th><th>Ngày nghiệm thu</th><th>Tuyến</th><th>Lý trình nghiệm thu</th></tr></thead><tbody>${rowsHtml}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);
     printWindow.document.close();
   }
   return <div className="space-y-4">
