@@ -202,7 +202,7 @@ export default function WeldAcceptanceWorkflow() {
       <div className="rounded-b-xl rounded-tr-xl border-2 border-[#0047AB] bg-white p-3 sm:p-4">
         {!projectId ? <p className="text-sm text-slate-500">Chọn dự án.</p> : (<>
         {mode === "gtus" && <GtusAcceptanceTab key={projectId} projectId={projectId} projectName={projectName} />}
-        {mode === "tong-hop" && <AcceptanceSummaryTab key={projectId} projectId={projectId} />}
+        {mode === "tong-hop" && <AcceptanceSummaryTab key={projectId} projectId={projectId} projectName={projectName} />}
         {mode !== "rfi" && mode !== "gtus" && mode !== "tong-hop" && (
           <div className="mb-4">
             {/* Phiếu được phát trong tab RFI; hai tab chuyên môn dùng để duyệt và xem hồ sơ. */}
