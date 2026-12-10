@@ -26,7 +26,7 @@ export function weldRoute(code: string | null): string {
 }
 
 /** Khoảng chỉ để định vị; danh sách từng mối mới là căn cứ đối soát KM. */
-export function acceptedChainage(welds: RfiTrackedWeld[]): string {
+export function acceptedChainage(welds: Pick<RfiTrackedWeld, "ket_qua" | "ma_diem" | "ly_trinh">[]): string {
   const groups = new Map<string, number[]>();
   for (const w of welds) {
     if (w.ket_qua !== "Đạt") continue;

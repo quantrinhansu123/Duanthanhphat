@@ -9,13 +9,12 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&"
 function summarize(ticket: SplitRecordSummary): Summary {
   const fallbackNumber = /\d+/.exec(ticket.so_phieu)?.[0];
   return {
-    ...ticket.summary,
     id: ticket.id,
-    number: ticket.summary?.number ?? (fallbackNumber ? `${fallbackNumber.padStart(3, "0")}-FBW/BBNTCV` : ticket.so_phieu),
-    date: ticket.summary?.date ?? String(ticket.ngay_nghiem_thu).slice(0, 10),
+    number: fallbackNumber ? `${fallbackNumber.padStart(3, "0")}-FBW/BBNTCV` : ticket.so_phieu,
+    date: String(ticket.ngay_nghiem_thu).slice(0, 10),
     route: ticket.summary?.route ?? "—",
     range: ticket.summary?.range ?? "Chưa đủ lý trình",
-    count: ticket.summary?.count ?? ticket.dat,
+    count: ticket.dat,
   };
 }
 

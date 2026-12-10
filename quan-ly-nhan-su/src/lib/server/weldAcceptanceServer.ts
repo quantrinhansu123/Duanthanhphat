@@ -4,7 +4,7 @@ import { QualityApiError } from "@/lib/server/weldQualityAuth";
 import { object, qualityDate, qualityUuid } from "@/lib/server/weldQualityJournal";
 import { completeWeldAcceptance, publishWeldRfi, loadWeldQuality, saveWeldQualityInspection } from "@/lib/server/weldQualityDb";
 import { rfiScope, rfiChildSigning, SIGNER_KEYS, BBNTCV_SIGNER_KEYS, RFI_PRINT_SAVED_KEYS, acceptanceBlockReason, filterRfiCandidates, isRfiEligibleStatus, rfiBlockReason, validateMonitoringRange, type RfiCandidate } from "@/lib/weldAcceptance";
-import { summarizeRfiWelds } from "@/lib/rfiTracking";
+import { acceptedChainage, summarizeRfiWelds, weldRoute } from "@/lib/rfiTracking";
 import { fieldWeldCode } from "@/lib/weldCode";
 import { deleteGtusThanh, snapshotGtusThanh } from "@/lib/server/gtusServer";
 import { acceptanceIssues, evaluateGeometry, hasRequiredGrindingLength, type SavedWeldInspection, type SavedWeldQualityRule } from "@/lib/weldQuality";
@@ -1284,14 +1284,61 @@ export async function setSignStatus(body: Record<string, unknown>, actor: string
 
 /** Phiếu siêu âm tách đã nghiệm thu → hồ sơ chờ ký / đã ký (ký xong mối đạt cả hình học + siêu âm → «Đạt»). */
 export async function listSplitRecords(projectId: string, kind: "hinh-hoc" | "sieu-am" = "sieu-am") {
-  const tickets = await fetchAll<{ id: string; so_phieu: string; ngay_nghiem_thu: string; nguoi_nghiem_thu: string | null; da_ky: boolean | null; nguoi_ky: string | null; ngay_ky: string | null }>((a, b) =>
-    db().from("phieu_nt_tach").select("id,so_phieu,ngay_nghiem_thu,nguoi_nghiem_thu,da_ky,nguoi_ky,ngay_ky").eq("du_an_id", projectId).eq("loai", kind)
+  const tickets = await fetchAll<{ id: string; so_phieu: string; ngay_nghiem_thu: string; nguoi_nghiem_thu: string | null; da_ky: boolean | null; nguoi_ky: string | null; ngay_ky: string | null; thong_tin: Record<string, unknown> | null }>((a, b) =>
+    db().from("phieu_nt_tach").select("id,so_phieu,ngay_nghiem_thu,nguoi_nghiem_thu,da_ky,nguoi_ky,ngay_ky,thong_tin").eq("du_an_id", projectId).eq("loai", kind)
       .not("ngay_nghiem_thu", "is", null).order("ngay_nghiem_thu", { ascending: false }).order("so_phieu").range(a, b));
-  const items = await chunkedPages<{ phieu_id: string; moi_han_id: string; ket_qua: string | null }>(tickets.map((t) => t.id),
-    (ids, a, b) => db().from("phieu_nt_tach_moi").select("phieu_id,moi_han_id,ket_qua").in("phieu_id", ids).order("phieu_id").order("moi_han_id").range(a, b));
-  return tickets.map((t) => {
-    const rows = items.filter((i) => i.phieu_id === t.id);
-    return { ...t, da_ky: Boolean(t.da_ky), tong_moi: rows.length, dat: rows.filter((r) => r.ket_qua === "Đạt").length };
+  type Location = { ma_diem: string | null; ly_trinh: string | null };
+  const items = await chunkedPages<{ phieu_id: string; moi_han_id: string; ket_qua: string | null; du_lieu_chot?: { moi_han?: Partial<Location> } | null }>(tickets.map((t) => t.id),
+    (ids, a, b) => {
+      const welds = db().from("phieu_nt_tach_moi");
+      const fields = kind === "sieu-am"
+        ? welds.select("phieu_id,moi_han_id,ket_qua,du_lieu_chot")
+        : welds.select("phieu_id,moi_han_id,ket_qua");
+      return fields.in("phieu_id", ids).order("phieu_id").order("moi_han_id").range(a, b);
+    });
+  const missingLocations = kind === "sieu-am" ? items.filter((item) => {
+    const snapshot = item.du_lieu_chot?.moi_han;
+    return item.ket_qua === "Đạt" && (!snapshot?.ma_diem || !snapshot.ly_trinh);
+  }) : [];
+  const points = await chunkedPages<Location & { lich_su_moi_han_id: string }>(
+    [...new Set(missingLocations.map((item) => item.moi_han_id))],
+    (ids, a, b) => db().from("toa_do").select("lich_su_moi_han_id,ma_diem,ly_trinh")
+      .in("lich_su_moi_han_id", ids).order("id").range(a, b));
+  const locations = new Map<string, Location>();
+  for (const point of points) {
+    const previous = locations.get(point.lich_su_moi_han_id);
+    locations.set(point.lich_su_moi_han_id, {
+      ma_diem: previous?.ma_diem || point.ma_diem,
+      ly_trinh: previous?.ly_trinh || point.ly_trinh,
+    });
+  }
+  const itemsByTicket = new Map<string, typeof items>();
+  for (const item of items) {
+    const rows = itemsByTicket.get(item.phieu_id);
+    if (rows) rows.push(item);
+    else itemsByTicket.set(item.phieu_id, [item]);
+  }
+  return tickets.map(({ thong_tin, ...ticket }) => {
+    const rows = itemsByTicket.get(ticket.id) ?? [];
+    const accepted = rows.filter((row) => row.ket_qua === "Đạt");
+    const record = { ...ticket, da_ky: Boolean(ticket.da_ky), tong_moi: rows.length, dat: accepted.length };
+    if (kind !== "sieu-am") return record;
+
+    const welds = accepted.map((row) => {
+      const snapshot = row.du_lieu_chot?.moi_han;
+      const point = locations.get(row.moi_han_id);
+      return {
+        ket_qua: "Đạt",
+        ma_diem: snapshot?.ma_diem || point?.ma_diem || null,
+        ly_trinh: snapshot?.ly_trinh || point?.ly_trinh || null,
+      };
+    });
+    const routes = new Set(welds.map((weld) => weldRoute(weld.ma_diem)));
+    routes.delete(weldRoute(null));
+    if (thong_tin?.tuyen_thuong === "1" || thong_tin?.tuyen_thuong === true) routes.add("Tuyến thượng");
+    if (thong_tin?.tuyen_ha === "1" || thong_tin?.tuyen_ha === true) routes.add("Tuyến hạ");
+    const range = acceptedChainage(welds);
+    return { ...record, summary: { route: [...routes].join(", ") || undefined, range: range === "—" ? undefined : range } };
   });
 }
 

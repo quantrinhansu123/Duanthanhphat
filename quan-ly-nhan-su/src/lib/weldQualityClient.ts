@@ -207,7 +207,7 @@ export async function completeAcceptance(input: { id: string; phieu_id: string; 
 export async function completeGeometryAcceptance(input: { id: string; phieu_id: string; ngay_nghiem_thu: string; ket_qua: { moi_han_id: string; phien_ban: number }[]; thong_tin: Record<string, string> }) {
   try { return await qualityRequest<{ id: string; record: RecordSet }>({ action: "accept-complete-geometry", ...input }); } finally { notifyWeldQualityChanged(); }
 }
-export type SplitRecordSummary = { id: string; so_phieu: string; ngay_nghiem_thu: string; nguoi_nghiem_thu: string | null; da_ky: boolean; nguoi_ky: string | null; ngay_ky: string | null; tong_moi: number; dat: number; summary?: { number: string; date: string; route: string; range: string; count: number } };
+export type SplitRecordSummary = { id: string; so_phieu: string; ngay_nghiem_thu: string; nguoi_nghiem_thu: string | null; da_ky: boolean; nguoi_ky: string | null; ngay_ky: string | null; tong_moi: number; dat: number; summary?: { route?: string; range?: string } };
 export const loadSplitRecords = (du_an_id: string, loai: "hinh-hoc" | "sieu-am" = "sieu-am") => qualityRequest<{ records: SplitRecordSummary[] }>({ action: "split-record-list", du_an_id, loai });
 export async function signSplitRecord(id: string, da_ky: boolean) {
   try { return await qualityRequest<{ ok: boolean }>({ action: "split-record-sign", id, da_ky }); } finally { notifyWeldQualityChanged(); }
