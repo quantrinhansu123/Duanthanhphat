@@ -3402,7 +3402,9 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
               className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left cursor-pointer"
             >
               <div className="min-w-0 flex-1">
-                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">{w.weldName}</span>
+                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">
+                  {w.weldType === "Tần suất" ? w.machineCode : w.weldName}
+                </span>
                 <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
                   <span className="min-w-0 break-words text-xs font-semibold text-slate-900">{w.operator}</span>
                   <span className="shrink-0 font-mono text-[11px] text-slate-500">{w.performedDate}</span>
@@ -3466,7 +3468,9 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
                     </span>
                   </td>
                   <td className={`p-2.5 font-mono text-xs font-semibold ${w.lispCode === "—" ? "text-slate-400" : "text-slate-800"}`}>{w.lispCode}</td>
-                  <td className="p-2.5 font-mono font-semibold text-[#0047AB]">{w.weldName}</td>
+                  <td className="p-2.5 font-mono font-semibold text-[#0047AB]">
+                    {w.weldType === "Tần suất" ? "" : w.weldName}
+                  </td>
                   <td className={`p-2.5 font-mono text-xs font-semibold ${w.siteCode === "—" ? "text-slate-400" : "text-emerald-800"}`}>{w.siteCode}</td>
                   <td className="p-2.5 font-mono text-xs font-semibold text-slate-800">{w.machineCode}</td>
                   <td className="p-2.5 max-w-[220px]">
