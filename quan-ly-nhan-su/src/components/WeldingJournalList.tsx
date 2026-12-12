@@ -3402,7 +3402,9 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
               className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left cursor-pointer"
             >
               <div className="min-w-0 flex-1">
-                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">{w.weldName}</span>
+                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">
+                  {failedWeldMode ? w.weldName : w.machineCode}
+                </span>
                 <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
                   <span className="min-w-0 break-words text-xs font-semibold text-slate-900">{w.operator}</span>
                   <span className="shrink-0 font-mono text-[11px] text-slate-500">{w.performedDate}</span>
@@ -3424,7 +3426,7 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
         </div>
 
         <div className="table-scroll hidden lg:block overflow-x-auto mt-3.5 -mx-1 px-1">
-          <table className={`w-full border-collapse text-left ${failedWeldMode ? "min-w-[1360px]" : "min-w-[1520px]"}`}>
+          <table className={`w-full border-collapse text-left ${failedWeldMode ? "min-w-[1360px]" : "min-w-[1120px]"}`}>
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold uppercase tracking-wider text-slate-600">
                 <th className="p-1"><label className="flex h-11 w-11 items-center justify-center"><input type="checkbox" className="h-5 w-5 accent-blue-700" disabled={!qualityReady || loading} checked={pageSelected} onChange={toggleQualityPage} aria-label="Chọn tất cả mối trên trang này" /></label></th>
@@ -3432,10 +3434,14 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
                 <th className="p-2.5 font-semibold">Ca hàn</th>
                 <th className="p-2.5 font-semibold">Người trực tiếp hàn</th>
                 <th className="p-2.5 font-semibold">Máy</th>
-                <th className="p-2.5 font-semibold">Mã vị trí</th>
-                <th className="p-2.5 font-semibold">Mã hệ thống</th>
-                <th className="p-2.5 font-semibold">Mã hiện trường</th>
-                <th className="p-2.5 font-semibold">Mã trong máy</th>
+                {failedWeldMode && (
+                  <>
+                    <th className="p-2.5 font-semibold">Mã vị trí</th>
+                    <th className="p-2.5 font-semibold">Mã hệ thống</th>
+                    <th className="p-2.5 font-semibold">Mã hiện trường</th>
+                  </>
+                )}
+                <th className="whitespace-nowrap p-2.5 font-semibold">Mã trong máy</th>
                 <th className="p-2.5 font-semibold">Dự án</th>
                 <th className="whitespace-nowrap p-2.5 font-semibold">Loại mối hàn</th>
                 {failedWeldMode ? (
@@ -3465,10 +3471,14 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
                       {w.machine}
                     </span>
                   </td>
-                  <td className={`p-2.5 font-mono text-xs font-semibold ${w.lispCode === "—" ? "text-slate-400" : "text-slate-800"}`}>{w.lispCode}</td>
-                  <td className="p-2.5 font-mono font-semibold text-[#0047AB]">{w.weldName}</td>
-                  <td className={`p-2.5 font-mono text-xs font-semibold ${w.siteCode === "—" ? "text-slate-400" : "text-emerald-800"}`}>{w.siteCode}</td>
-                  <td className="p-2.5 font-mono text-xs font-semibold text-slate-800">{w.machineCode}</td>
+                  {failedWeldMode && (
+                    <>
+                      <td className={`p-2.5 font-mono text-xs font-semibold ${w.lispCode === "—" ? "text-slate-400" : "text-slate-800"}`}>{w.lispCode}</td>
+                      <td className="p-2.5 font-mono font-semibold text-[#0047AB]">{w.weldName}</td>
+                      <td className={`p-2.5 font-mono text-xs font-semibold ${w.siteCode === "—" ? "text-slate-400" : "text-emerald-800"}`}>{w.siteCode}</td>
+                    </>
+                  )}
+                  <td className="whitespace-nowrap p-2.5 font-mono text-xs font-semibold text-slate-800">{w.machineCode}</td>
                   <td className="p-2.5 max-w-[220px]">
                     <span className="line-clamp-2" title={w.project}>
                       {w.project}
@@ -3543,7 +3553,7 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
               ))}
               {pageRows.length === 0 && (
                 <tr>
-                  <td colSpan={failedWeldMode ? 16 : 14} className="px-3 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={failedWeldMode ? 16 : 11} className="px-3 py-10 text-center text-sm text-slate-500">
                     {lockedResultFilter === "Không đạt"
                       ? "Không có mối hàn lỗi phù hợp với bộ lọc."
                       : "Không có nhật ký hàn phù hợp với bộ lọc."}
