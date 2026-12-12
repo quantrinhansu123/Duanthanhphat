@@ -14,6 +14,7 @@ import {
   buildMachineWeldCode,
   detectMachineWeldNumbering,
   planWeldCodeAssignments,
+  suggestSiteFieldCode,
 } from "@/lib/weldCode";
 import { defaultCertificatesForPersonnelCode, parseCertificateList } from "@/lib/weldingCertificates";
 import { invalidateWeldDailyRollupCache } from "@/lib/weldDailyStats";
@@ -248,21 +249,16 @@ export async function loadWeldCodesWithPrefix(prefix: string): Promise<string[]>
 export async function loadSiteFieldCodesForProject(projectId: string): Promise<string[]> {
   const id = projectId.trim();
   if (!id || !isSupabaseConfigured()) return [];
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from("bao_cao_moi_han_theo_du_an")
-    .select("ma_hien_truong")
-    .eq("du_an_id", id)
-    .not("ma_hien_truong", "is", null)
-    .order("ma_hien_truong", { ascending: false })
-    .limit(500);
-  if (error) {
-    if (isWeldSiteColumnError(error.message)) return [];
-    throw new Error(formatSupabaseError(error));
+  const response = await fetch("/api/weld-codes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectId: id }),
+  });
+  const result = (await response.json()) as { codes?: string[]; error?: string };
+  if (!response.ok || !Array.isArray(result.codes)) {
+    throw new Error(result.error || "Không tải được mã hiện trường.");
   }
-  return (data ?? [])
-    .map((row) => String((row as { ma_hien_truong?: string | null }).ma_hien_truong ?? "").trim())
-    .filter(Boolean);
+  return result.codes;
 }
 
 /** Mã trong máy đã dùng trên một máy. */
@@ -753,6 +749,12 @@ function isWeldSiteColumnError(message: string | undefined) {
   return /ma_hien_truong|gio_bat_dau|gio_ket_thuc/.test(message ?? "");
 }
 
+async function nextJournalSiteCode(payload: WeldJournalInsert) {
+  if (payload.loai_moi_han === "Tần suất") return null;
+  const codes = await loadSiteFieldCodesForProject(payload.du_an_id);
+  return suggestSiteFieldCode(payload.cong_nghe_han, codes, payload.ngay_thuc_hien) || null;
+}
+
 function weldSitePayload(payload: Pick<WeldJournalInsert, "ma_hien_truong" | "gio_bat_dau" | "gio_ket_thuc">) {
   return {
     ma_hien_truong: payload.ma_hien_truong?.trim() || null,
@@ -1009,7 +1011,7 @@ export async function insertWeldJournalEntry(payload: WeldJournalInsert) {
   try {
     const supabase = createClient();
     await ensureCertificateRecord(supabase, payload.tho_han_id, payload.chung_chi_su_dung);
-    await insertWeldJournalEntryInner(payload);
+    await insertWeldJournalEntryInner({ ...payload, ma_hien_truong: await nextJournalSiteCode(payload) });
     if (payload.gio_nghi_trua && payload.gio_nghi_trua > 0) {
       await saveWeldLunchBreak(supabase, { ma_lich_su: payload.ma_lich_su }, payload.gio_nghi_trua);
       invalidateWeldReportCache();
@@ -1180,12 +1182,19 @@ async function insertWeldJournalEntryInner(payload: WeldJournalInsert) {
 
 export async function updateWeldJournalEntry(payload: WeldJournalUpdate) {
   const supabase = createClient();
-  const { data: previousRow } = await supabase
+  const { data: previousRow, error: previousError } = await supabase
     .from("lich_su_moi_han")
-    .select("ngay_thuc_hien")
+    .select("ngay_thuc_hien,du_an_id,cong_nghe_han,loai_moi_han,ma_hien_truong")
     .eq("id", payload.id)
-    .maybeSingle();
-  const previousDate = String(previousRow?.ngay_thuc_hien ?? "").slice(0, 10);
+    .single();
+  if (previousError) throw new Error(formatSupabaseError(previousError));
+  const previousDate = String(previousRow.ngay_thuc_hien ?? "").slice(0, 10);
+  const keepSiteCode = previousRow.du_an_id === payload.du_an_id
+    && previousRow.cong_nghe_han === payload.cong_nghe_han
+    && previousRow.loai_moi_han !== "Tần suất";
+  const siteCode = payload.loai_moi_han === "Tần suất"
+    ? null
+    : (keepSiteCode && previousRow.ma_hien_truong?.trim()) || await nextJournalSiteCode(payload);
   const certificateId = await ensureCertificateRecord(
     supabase,
     payload.tho_han_id,
@@ -1213,7 +1222,7 @@ export async function updateWeldJournalEntry(payload: WeldJournalUpdate) {
     ca_han: normalizeWeldShift(payload.ca_han),
     gio_han: normalizeWeldTime(payload.gio_han),
     ten_moi_han_theo_may: payload.ten_moi_han_theo_may?.trim() || null,
-    ...weldSitePayload(payload),
+    ...weldSitePayload({ ...payload, ma_hien_truong: siteCode }),
   };
   if (certificateId) body.chung_chi_id = certificateId;
 

@@ -12,7 +12,7 @@ import {
   type AutolispBulkContext,
 } from "@/lib/bulkCreateWeldsFromAutolisp";
 import { fetchMapPointsFromDb } from "@/lib/mapPointsDb";
-import { loadMachineFieldCodesForSuggestion, loadWeldCodesWithPrefix } from "@/lib/weldReportData";
+import { loadMachineFieldCodesForSuggestion, loadSiteFieldCodesForProject, loadWeldCodesWithPrefix } from "@/lib/weldReportData";
 import {
   COORDINATE_RAIL_PREFIXES,
   buildWeldCodePrefix,
@@ -145,9 +145,10 @@ export default function WeldQrPrintDialog({
         chung_chi_su_dung: "",
       };
       const codePrefix = buildWeldCodePrefix(congNghe, `${performedAt.slice(0, 10)}T08:00`, sitePrefix, "Sản xuất");
-      const [systemCodes, machineCodes] = await Promise.all([
+      const [systemCodes, machineCodes, siteCodes] = await Promise.all([
         loadWeldCodesWithPrefix(codePrefix),
         loadMachineFieldCodesForSuggestion(performedAt.slice(0, 10), machine),
+        loadSiteFieldCodesForProject(duAnId),
       ]);
       // Cấp mã lần lượt từng điểm theo đúng thứ tự trên (mỗi lần cộng dồn mã đã dùng).
       const usedSystem = [...systemCodes];
@@ -172,10 +173,11 @@ export default function WeldQrPrintDialog({
           continue;
         }
         if (newTagsBudget <= 0) continue;
-        const row = buildAutolispBulkPreview([point], context, usedSystem, usedMachine)[0];
+        const row = buildAutolispBulkPreview([point], context, usedSystem, usedMachine, { existingSiteCodes: siteCodes })[0];
         if (!row || row.skipReason) continue;
         if (row.ma_lich_su) usedSystem.push(row.ma_lich_su);
         if (row.ten_moi_han_theo_may) usedMachine.push(row.ten_moi_han_theo_may);
+        if (row.ma_hien_truong) siteCodes.push(row.ma_hien_truong);
         newTagsBudget -= 1;
         next.push({
           pointId: row.pointId,

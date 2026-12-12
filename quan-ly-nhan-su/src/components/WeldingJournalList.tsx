@@ -45,6 +45,7 @@ import {
   loadMachineFieldCodesForSuggestion,
   loadWeldLunchBreak,
   loadWeldCodesWithPrefix,
+  loadSiteFieldCodesForProject,
   loadWeldJournalPage,
   loadJournalWeldById,
   normalizeWeldTime,
@@ -68,7 +69,6 @@ import {
   COORDINATE_RAIL_LABELS,
   COORDINATE_RAIL_PREFIXES,
   detectMachineWeldNumbering,
-  fieldCodeFromSystemCode,
   hasOwnWeldSitePrefix,
   machineWeldCodeHint,
   machineWeldCodePlaceholder,
@@ -77,6 +77,7 @@ import {
   parseCoordinateCode,
   suggestCoordinateCode,
   suggestMachineWeldCodeForMachine,
+  suggestSiteFieldCode,
   suggestWeldCode,
 } from "@/lib/weldCode";
 import { WELD_TYPE_OPTIONS } from "@/data/weldTypes";
@@ -443,7 +444,7 @@ function JournalFormModal({
   >([]);
   const [prefixCodes, setPrefixCodes] = useState<string[]>([]);
   const [machineFieldCodes, setMachineFieldCodes] = useState<string[]>([]);
-  const [siteCodeEdited, setSiteCodeEdited] = useState(false);
+  const [siteCodes, setSiteCodes] = useState<{ projectId: string; codes: string[] } | null>(null);
   const [codeFromQr, setCodeFromQr] = useState(false);
   const [gpsRailFilter, setGpsRailFilter] = useState("");
   const [machineCodeEdited, setMachineCodeEdited] = useState(false);
@@ -523,7 +524,6 @@ function JournalFormModal({
       setLinkDateFrom(range.from);
       setLinkDateTo(range.to);
       setCodeFromQr(mode === "create" && Boolean(initial?.ma_lich_su));
-      setSiteCodeEdited((mode === "edit" || Boolean(initial)) && Boolean(next.ma_hien_truong));
       setMachineCodeEdited((mode === "edit" || Boolean(initial)) && Boolean(next.ten_moi_han_theo_may));
       const today = defaultPerformedAt().slice(0, 10);
       setEntryMode("manual");
@@ -617,9 +617,20 @@ function JournalFormModal({
   }, [open, mode, suggestedCode, form.ma_lich_su, codeFromQr]);
 
   useEffect(() => {
-    if (!open || mode === "edit") return;
-    setSiteCodeEdited(false);
-  }, [open, mode, form.du_an_id, form.cong_nghe_han, form.performedAt]);
+    if (!open || !form.du_an_id) return;
+    let active = true;
+    setSiteCodes(null);
+    loadSiteFieldCodesForProject(form.du_an_id)
+      .then((codes) => {
+        if (active) setSiteCodes({ projectId: form.du_an_id, codes });
+      })
+      .catch(() => {
+        // Khi lưu sẽ tải lại mã hiện trường và báo lỗi nếu vẫn chưa đọc được.
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, form.du_an_id]);
 
   useEffect(() => {
     if (!open || !form.performedAt) {
@@ -641,23 +652,18 @@ function JournalFormModal({
     };
   }, [open, mode, form.performedAt, form.may_id, machines]);
 
-  const suggestedSiteCode = useMemo(() => {
-    if (mode === "edit") return form.ma_hien_truong;
-    return fieldCodeFromSystemCode(suggestedCode) || form.ma_hien_truong;
-  }, [mode, form.ma_hien_truong, suggestedCode]);
+  const keepSiteCode = mode === "edit" && initial?.loai_moi_han !== "Tần suất"
+    && initial?.du_an_id === form.du_an_id && initial.cong_nghe_han === form.cong_nghe_han;
+  const suggestedSiteCode = form.loai_moi_han === "Tần suất" ? "" :
+    (keepSiteCode && form.ma_hien_truong) ||
+    (siteCodes?.projectId === form.du_an_id
+      ? suggestSiteFieldCode(form.cong_nghe_han, siteCodes.codes, form.performedAt)
+      : "");
 
   const suggestedMachineCode = useMemo(() => {
     if (mode === "edit") return form.ten_moi_han_theo_may;
     return suggestMachineWeldCodeForMachine(form.performedAt, machineFieldCodes, selectedMachine);
   }, [mode, form.ten_moi_han_theo_may, form.performedAt, machineFieldCodes, selectedMachine]);
-
-  useEffect(() => {
-    if (!open || mode === "edit" || siteCodeEdited) return;
-    if (!suggestedSiteCode) return;
-    setForm((prev) =>
-      prev.ma_hien_truong === suggestedSiteCode ? prev : { ...prev, ma_hien_truong: suggestedSiteCode },
-    );
-  }, [open, mode, siteCodeEdited, suggestedSiteCode]);
 
   useEffect(() => {
     if (!open || mode === "edit" || machineCodeEdited) return;
@@ -961,8 +967,7 @@ function JournalFormModal({
       return;
     }
     try {
-      const syncedSite = fieldCodeFromSystemCode(form.ma_lich_su) || form.ma_hien_truong;
-      await onSubmit({ ...form, ma_hien_truong: syncedSite });
+      await onSubmit(form);
       await Promise.allSettled(
         removedImages.current.map((asset) => deleteCloudinaryAsset(asset.publicId)),
       );
@@ -1479,13 +1484,15 @@ function JournalFormModal({
             <label className="block text-xs sm:text-[13px] font-semibold text-slate-700">
               Mã hiện trường (sơn bụng ray)
               <input
-                value={fieldCodeFromSystemCode(form.ma_lich_su) || form.ma_hien_truong}
+                value={suggestedSiteCode}
                 readOnly
-                placeholder="FBW-25-10-26-0001"
+                placeholder={form.loai_moi_han === "Tần suất" ? undefined : "FBW-25-10-26-0001"}
                 className="mt-1.5 h-10 w-full cursor-default rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs sm:text-sm text-slate-800 shadow-2xs outline-hidden font-mono"
               />
               <span className="mt-1.5 block text-[11px] font-medium text-slate-500">
-                CN-DD-MM-YY-xxxx · cùng số TT với mã hệ thống · tự sinh, không chỉnh tay.
+                {form.loai_moi_han === "Tần suất"
+                  ? "Mối tần suất để trống mã hiện trường."
+                  : "CN-DD-MM-YY-xxxx · số thứ tự theo dự án và công nghệ hàn."}
               </span>
             </label>
             <label className="block text-xs sm:text-[13px] font-semibold text-slate-700">
@@ -2172,7 +2179,7 @@ export default function WeldingJournalList({
         machine: row.ten_may?.trim() || row.ma_may?.trim() || "Chưa gán máy",
         weldName: displayWeldCode(row.ma_lich_su),
         machineCode: row.ten_moi_han_theo_may?.trim() || "—",
-        siteCode: row.ma_hien_truong?.trim() || "—",
+        siteCode: row.loai_moi_han === "Tần suất" ? "" : row.ma_hien_truong?.trim() || "—",
         lispCode: row.ma_diem?.trim() || gpsPoint?.code?.trim() || "—",
         workTime: formatWeldWorkRange(row.gio_bat_dau, row.gio_ket_thuc),
         workHours: formatWeldWorkHours(weldWorkHours(row.gio_bat_dau, row.gio_ket_thuc)) || "—",
@@ -2573,7 +2580,7 @@ export default function WeldingJournalList({
           "Mã hệ thống": row.ma_lich_su,
           "Mã vị trí": row.ma_diem?.trim() || gpsPoint?.code?.trim() || "",
           "Mã trong máy": row.ten_moi_han_theo_may?.trim() || "",
-          "Mã hiện trường": row.ma_hien_truong?.trim() || "",
+          "Mã hiện trường": row.loai_moi_han === "Tần suất" ? "" : row.ma_hien_truong?.trim() || "",
           "Mối hàn liên kết": row.moi_han_lien_ket?.trim() || "",
           "Welding ID": row.ma_nhan_su,
           "Người trực tiếp hàn": row.ten_tho_han,
@@ -2849,7 +2856,7 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
           prevDate = date;
         }
         for (let index = 0; index < count; index += 1) {
-          // TT tăng dần 0001→n; mã hiện trường / trong máy khớp cùng số.
+          // Mã hệ thống và mã trong máy có dãy số riêng.
           const maLichSu = suggestWeldCode(
             values.cong_nghe_han,
             `${date}T08:00`,
@@ -2858,7 +2865,6 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
             values.loai_moi_han,
           );
           usedCodes.add(maLichSu);
-          const nextSiteCode = fieldCodeFromSystemCode(maLichSu);
           const nextMachineCode = suggestMachineWeldCodeForMachine(date, [...usedMachineCodes], machine);
           if (nextMachineCode) usedMachineCodes.add(nextMachineCode);
           const gioHan = spreadWeldSlotTime(values.gio_bat_dau, values.gio_ket_thuc, index, count);
@@ -2888,7 +2894,6 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
             gio_han: gioHan,
             gio_bat_dau: values.gio_bat_dau,
             gio_ket_thuc: values.gio_ket_thuc,
-            ma_hien_truong: nextSiteCode || null,
             ten_moi_han_theo_may: nextMachineCode || null,
           });
           done += 1;

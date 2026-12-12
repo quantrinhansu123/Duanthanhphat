@@ -9,10 +9,10 @@ import {
   COORDINATE_RAIL_LABELS,
   COORDINATE_RAIL_PREFIXES,
   buildWeldCodePrefix,
-  fieldCodeFromSystemCode,
   normalizeCoordinateCode,
   parseCoordinateCode,
   suggestMachineWeldCodeForMachine,
+  suggestSiteFieldCode,
   suggestWeldCode,
   type CoordinateRailPrefix,
 } from "@/lib/weldCode";
@@ -134,19 +134,20 @@ function performedAtIso(context: AutolispBulkContext) {
 /**
  * Sinh bảng xem trước.
  * - Chưa gắn → tạo mới (cấp mã mới).
- * - Đã gắn → ghi đè (giữ mã hệ thống cũ, cập nhật sơn/máy theo form).
+ * - Đã gắn → ghi đè (giữ mã đã cấp và cập nhật mã máy theo form).
  */
 export function buildAutolispBulkPreview(
   points: MapPoint[],
   context: AutolispBulkContext,
   existingSystemCodes: string[],
   existingMachineCodes: string[],
-  options?: { keepOrder?: boolean },
+  options?: { keepOrder?: boolean; existingSiteCodes?: string[] },
 ): AutolispBulkPreviewRow[] {
   // keepOrder: giữ đúng thứ tự hàn đã sinh (xen kẽ trái/phải) để mã hệ thống / mã hiện trường cấp theo thứ tự đó.
   const sorted = options?.keepOrder ? points : sortAutolispPoints(points);
   const usedSystem = new Set(existingSystemCodes.map((c) => c.trim().toUpperCase()).filter(Boolean));
   const usedMachine = new Set(existingMachineCodes.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  const usedSite = [...(options?.existingSiteCodes ?? [])];
   const performedAt = performedAtIso(context);
 
   const rows: AutolispBulkPreviewRow[] = [];
@@ -180,8 +181,7 @@ export function buildAutolispBulkPreview(
 
       const ma_lich_su = (point.weldCode || "").trim().toUpperCase();
       if (ma_lich_su) usedSystem.add(ma_lich_su);
-      // Ghi đè: giữ mã hệ thống; mã sơn suy từ mã hệ thống; mã máy cấp mới theo máy/ngày.
-      const ma_hien_truong = fieldCodeFromSystemCode(ma_lich_su);
+      // Ghi đè: mã trong máy cấp mới theo máy/ngày.
       const ten_moi_han_theo_may = suggestMachineWeldCodeForMachine(
         performedAt.slice(0, 10),
         [...usedMachine],
@@ -201,7 +201,7 @@ export function buildAutolispBulkPreview(
         mode: "overwrite",
         existingWeldId,
         ma_lich_su: ma_lich_su || `KEEP-${existingWeldId.slice(0, 8)}`,
-        ma_hien_truong,
+        ma_hien_truong: "",
         ten_moi_han_theo_may,
       });
       continue;
@@ -215,7 +215,8 @@ export function buildAutolispBulkPreview(
       context.loai_moi_han,
     );
     if (ma_lich_su) usedSystem.add(ma_lich_su.toUpperCase());
-    const ma_hien_truong = fieldCodeFromSystemCode(ma_lich_su) || "";
+    const ma_hien_truong = suggestSiteFieldCode(context.cong_nghe_han, usedSite, performedAt, context.loai_moi_han);
+    if (ma_hien_truong) usedSite.push(ma_hien_truong);
     const ten_moi_han_theo_may = suggestMachineWeldCodeForMachine(
       performedAt.slice(0, 10),
       [...usedMachine],
@@ -248,11 +249,12 @@ export function resequenceAutolispBulkPreview(
   context: AutolispBulkContext,
   existingSystemCodes: string[],
   existingMachineCodes: string[],
-  options?: { regenerateMachine?: boolean },
+  options?: { regenerateMachine?: boolean; existingSiteCodes?: string[] },
 ): AutolispBulkPreviewRow[] {
   const regenerateMachine = options?.regenerateMachine !== false;
   const usedSystem = new Set(existingSystemCodes.map((c) => c.trim().toUpperCase()).filter(Boolean));
   const usedMachine = new Set(existingMachineCodes.map((c) => c.trim().toUpperCase()).filter(Boolean));
+  const usedSite = [...(options?.existingSiteCodes ?? [])];
   const performedAt = performedAtIso(context);
 
   // Giữ mã hệ thống của dòng ghi đè / đã chọn trong usedSystem trước.
@@ -278,8 +280,7 @@ export function resequenceAutolispBulkPreview(
         );
       }
       if (ten_moi_han_theo_may) usedMachine.add(ten_moi_han_theo_may.toUpperCase());
-      const ma_hien_truong = fieldCodeFromSystemCode(row.ma_lich_su) || row.ma_hien_truong;
-      return { ...row, ma_hien_truong, ten_moi_han_theo_may };
+      return { ...row, ten_moi_han_theo_may };
     }
 
     const ma_lich_su = suggestWeldCode(
@@ -290,7 +291,8 @@ export function resequenceAutolispBulkPreview(
       context.loai_moi_han,
     );
     if (ma_lich_su) usedSystem.add(ma_lich_su.toUpperCase());
-    const ma_hien_truong = fieldCodeFromSystemCode(ma_lich_su) || "";
+    const ma_hien_truong = suggestSiteFieldCode(context.cong_nghe_han, usedSite, performedAt, context.loai_moi_han);
+    if (ma_hien_truong) usedSite.push(ma_hien_truong);
     let ten_moi_han_theo_may = row.ten_moi_han_theo_may.trim().toUpperCase();
     if (regenerateMachine || !ten_moi_han_theo_may) {
       ten_moi_han_theo_may = suggestMachineWeldCodeForMachine(
@@ -402,7 +404,6 @@ export async function commitAutolispBulkWelds(
         await updateWeldJournalEntry({
           ...payload,
           ma_lich_su: maLichSu,
-          ma_hien_truong: fieldCodeFromSystemCode(maLichSu) || payload.ma_hien_truong,
           id: row.existingWeldId,
           previousWeldCode: maLichSu,
         });

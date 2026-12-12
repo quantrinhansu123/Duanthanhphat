@@ -1,6 +1,6 @@
 /** Mã nhật ký hàn (đồng bộ Autolisp / máy / sơn):
  * - Hệ thống:   {mã DA}-{CN}-{DD}-{MM}-{YY}-{xxxx}   · TT 1→n theo dự án + công nghệ
- * - Hiện trường:{CN}-{DD}-{MM}-{YY}-{xxxx}            · cùng số TT với mã hệ thống (= sơn bụng ray)
+ * - Hiện trường:{CN}-{DD}-{MM}-{YY}-{xxxx}            · TT riêng theo dự án + công nghệ, bỏ mối tần suất
  * - Máy:        {DD}-{MM}-{YY}-{xxxx}                · TT 1→hết ngày, reset mỗi ngày (mọi máy)
  * - Tọa độ:     HT|HP|TT|TP + xxxx                    · Autolisp · TT 1→n theo từng dải ray
  * VD: PQ-FBW-25-10-26-0001 · FBW-25-10-26-0001 · 25-10-26-0001 · HT0001
@@ -299,8 +299,13 @@ export function fieldCodeFromSystemCode(systemCode: string): string {
 }
 
 /** Gợi ý mã hiện trường theo công nghệ + danh sách đã có (TT theo dự án + CN). */
-export function suggestSiteFieldCode(method: string, existingCodes: string[], performedAt: string) {
-  if (!weldCodeDateParts(performedAt)) return "";
+export function suggestSiteFieldCode(
+  method: string,
+  existingCodes: string[],
+  performedAt: string,
+  weldType?: string | null,
+) {
+  if (weldType === "Tần suất" || !weldCodeDateParts(performedAt)) return "";
   return buildSiteFieldCode(method, performedAt, nextSiteFieldSequence(existingCodes, method));
 }
 

@@ -21,6 +21,7 @@ import { fetchUnlinkedGpsPoints, fetchMapPointsFromDb } from "@/lib/mapPointsDb"
 import { pairedLispSequence } from "@/lib/lispSequence";
 import {
   loadMachineFieldCodesForSuggestion,
+  loadSiteFieldCodesForProject,
   loadWeldCodesWithPrefix,
   type CertifiedWelderOption,
   type WeldReportRow,
@@ -84,6 +85,7 @@ export function BulkAutolispWeldDialog({
   const [rows, setRows] = useState<AutolispBulkPreviewRow[]>([]);
   const [existingSystem, setExistingSystem] = useState<string[]>([]);
   const [existingMachine, setExistingMachine] = useState<string[]>([]);
+  const [existingSite, setExistingSite] = useState<string[]>([]);
   const [pointCount, setPointCount] = useState(0);
 
   const project = projects.find((item) => item.id === duAnId);
@@ -189,14 +191,19 @@ export function BulkAutolispWeldDialog({
       }
 
       const prefix = buildWeldCodePrefix(congNghe, `${performedAt.slice(0, 10)}T08:00`, sitePrefix, loaiMoiHan);
-      const [systemCodes, machineCodes] = await Promise.all([
+      const [systemCodes, machineCodes, siteCodes] = await Promise.all([
         loadWeldCodesWithPrefix(prefix),
         loadMachineFieldCodesForSuggestion(performedAt.slice(0, 10), machine),
+        loaiMoiHan === "Tần suất" ? [] : loadSiteFieldCodesForProject(duAnId),
       ]);
       setExistingSystem(systemCodes);
       setExistingMachine(machineCodes);
+      setExistingSite(siteCodes);
 
-      const preview = buildAutolispBulkPreview(filtered, context, systemCodes, machineCodes, { keepOrder: seqMode });
+      const preview = buildAutolispBulkPreview(filtered, context, systemCodes, machineCodes, {
+        keepOrder: seqMode,
+        existingSiteCodes: siteCodes,
+      });
       setRows(preview);
       if (!preview.length) {
         setError("Không có điểm Autolisp khớp bộ lọc. Kiểm tra import Excel / dải / Km.");
@@ -217,6 +224,7 @@ export function BulkAutolispWeldDialog({
       );
       return resequenceAutolispBulkPreview(next, context, existingSystem, existingMachine, {
         regenerateMachine: true,
+        existingSiteCodes: existingSite,
       });
     });
   }
@@ -228,6 +236,7 @@ export function BulkAutolispWeldDialog({
       );
       return resequenceAutolispBulkPreview(next, context, existingSystem, existingMachine, {
         regenerateMachine: true,
+        existingSiteCodes: existingSite,
       });
     });
   }
@@ -549,7 +558,9 @@ export function BulkAutolispWeldDialog({
                     </td>
                     <td className="border-b border-slate-100 px-2 py-1.5 font-mono">{row.lyTrinh || "—"}</td>
                     <td className="border-b border-slate-100 px-2 py-1.5 font-mono">{row.ma_lich_su || "—"}</td>
-                    <td className="border-b border-slate-100 px-2 py-1.5 font-mono">{row.ma_hien_truong || "—"}</td>
+                    <td className="border-b border-slate-100 px-2 py-1.5 font-mono">
+                      {loaiMoiHan === "Tần suất" ? "" : row.mode === "overwrite" && !row.skipReason ? "Theo nhật ký" : row.ma_hien_truong || "—"}
+                    </td>
                     <td className="border-b border-slate-100 px-2 py-1.5">
                       {row.skipReason ? (
                         "—"
