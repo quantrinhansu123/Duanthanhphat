@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { applyJournalListFilters, orderJournalByWeldTime, WELD_TEST_STATUSES,
+import { applyJournalListFilters, orderJournalByWeldTime, resolveLispWeldIds, WELD_TEST_STATUSES,
   type WeldJournalPageQuery, type WeldJournalPageResult, type WeldReportRow } from "@/lib/weldReportData";
 import { deviationMaximum, emptyWeldInspection, GEOMETRY_CRITERIA, normalizeWeldQualityStatus, parseWeldMeasurement, validateGeometryLimits, WELD_QUALITY_STATUSES, WELD_QUALITY_STATUS_ALIASES,
   type GeometryLimits, type QualityResult, type SavedWeldInspection, type SavedWeldQualityRule } from "@/lib/weldQuality";
@@ -61,6 +61,7 @@ export function parseQualityFilters(value: unknown): WeldJournalPageQuery {
   const seq = (x: unknown) => { const n = Math.floor(Number(x)); return Number.isFinite(n) && n > 0 && n < 100000 ? String(n) : ""; };
   return { page, pageSize, qualityStatusFilter, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter,
     welderName: text(v.welderName ?? "", 100).replace(/[(),%*]/g, " ").trim(),
+    lispCode: text(v.lispCode ?? "", 40).replace(/[(),%*]/g, " ").trim(),
     query: text(v.query ?? "", 200).replace(/[(),]/g, " "), projects: (v.projects as unknown[] ?? []).map((p) => text(p, 300)), dateFrom: dateFrom ?? "", dateTo: dateTo ?? "", seqFrom: seq(v.seqFrom), seqTo: seq(v.seqTo) };
 }
 
@@ -175,7 +176,8 @@ async function loadLightJournalRows(filters: WeldJournalPageQuery, withQualityFi
 /** Ngưỡng fallback khi chưa có cột cache. */
 const QUALITY_FILTER_IN_MEMORY_MAX = 3000;
 
-export async function loadQualityJournalPage(filters: WeldJournalPageQuery): Promise<WeldJournalPageResult> {
+export async function loadQualityJournalPage(input: WeldJournalPageQuery): Promise<WeldJournalPageResult> {
+  const filters: WeldJournalPageQuery = { ...input, lispWeldIds: await resolveLispWeldIds(createAdminClient(), input.lispCode) };
   const pageSize = filters.pageSize ?? 50;
   const needsQualityFilter = Boolean(filters.qualityStatusFilter && filters.qualityStatusFilter !== "Tất cả");
   const countsPromise = loadNdtCounts(filters);
@@ -238,7 +240,8 @@ export async function loadQualityJournalPage(filters: WeldJournalPageQuery): Pro
   };
 }
 
-export async function loadQualityJournalRows(filters: WeldJournalPageQuery, selectionOnly = false) {
+export async function loadQualityJournalRows(input: WeldJournalPageQuery, selectionOnly = false) {
+  const filters: WeldJournalPageQuery = { ...input, lispWeldIds: await resolveLispWeldIds(createAdminClient(), input.lispCode) };
   const needsQualityFilter = Boolean(filters.qualityStatusFilter && filters.qualityStatusFilter !== "Tất cả");
   const useCache = journalHasCachedQuality !== false;
 

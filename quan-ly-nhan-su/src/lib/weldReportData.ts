@@ -1407,6 +1407,10 @@ export type WeldJournalPageQuery = {
   weldMethodFilter?: string;
   /** Lọc theo tên người hàn (gõ một phần tên). */
   welderName?: string;
+  /** Lọc theo mã vị trí (HT/HP/TT/TP + số), gõ một phần mã. */
+  lispCode?: string;
+  /** Id nhật ký có mã vị trí khớp `lispCode` (tra từ toa_do trước khi lọc). */
+  lispWeldIds?: string[];
   dateFrom?: string;
   dateTo?: string;
   /** Lọc theo số đuôi của Mã hệ thống (vd 0039 → 39): từ mối … tới mối …. */
@@ -1521,6 +1525,10 @@ type JournalListFilter = {
   weldTypeFilter?: string;
   weldMethodFilter?: string;
   welderName?: string;
+  /** Lọc theo mã vị trí (HT/HP/TT/TP + số), gõ một phần mã. */
+  lispCode?: string;
+  /** Id nhật ký có mã vị trí khớp `lispCode` (tra từ toa_do trước khi lọc). */
+  lispWeldIds?: string[];
   dateFrom?: string;
   dateTo?: string;
   seqFrom?: string;
@@ -1547,6 +1555,18 @@ function journalSearchOrFilter(query: string) {
 }
 
 /** Áp dụng bộ lọc chung của trang nhật ký hàn lên query Supabase. */
+/** Mã vị trí (toa_do.ma_diem) → id nhật ký. Giới hạn 300 id (URL của PostgREST có hạn): gõ đủ mã, VD HT0001. */
+export const LISP_FILTER_MAX_IDS = 300;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function resolveLispWeldIds(client: any, lispCode?: string): Promise<string[]> {
+  const code = (lispCode ?? "").replace(/[(),%*]/g, " ").trim();
+  if (!code) return [];
+  const { data, error } = await client.from("toa_do").select("lich_su_moi_han_id").ilike("ma_diem", `${code}%`)
+    .not("lich_su_moi_han_id", "is", null).limit(LISP_FILTER_MAX_IDS);
+  if (error) throw new Error(`Không tra được mã vị trí: ${error.message}`);
+  return [...new Set<string>((data ?? []).map((r: { lich_su_moi_han_id: string }) => String(r.lich_su_moi_han_id)))];
+}
+
 export function applyJournalListFilters<T>(
   request: T,
   filters: JournalListFilter,
@@ -1599,6 +1619,12 @@ export function applyJournalListFilters<T>(
   if (weldMethodFilter && weldMethodFilter !== "Tất cả") next = next.eq("cong_nghe_han", weldMethodFilter);
   const welderName = (filters.welderName ?? "").replace(/[(),%*]/g, " ").trim();
   if (welderName) next = next.ilike("ten_tho_han", `%${welderName}%`);
+  const lispCode = (filters.lispCode ?? "").replace(/[(),%*]/g, " ").trim();
+  if (lispCode) {
+    // ma_diem nằm ở bảng toa_do, không phải cột của nhật ký → lọc theo danh sách id đã tra sẵn.
+    const ids = filters.lispWeldIds ?? [];
+    next = ids.length ? next.in("id", ids) : next.eq("id", "00000000-0000-0000-0000-000000000000");
+  }
 
   if (mode === "status") {
     if (resultFilter === "Không đạt") {
@@ -1643,6 +1669,7 @@ export async function loadWeldJournalPage({
   weldTypeFilter = "Tất cả",
   weldMethodFilter = "Tất cả",
   welderName = "",
+  lispCode = "",
   dateFrom = "",
   dateTo = "",
   seqFrom = "",
@@ -1655,6 +1682,7 @@ export async function loadWeldJournalPage({
   }
 
   const supabase = createClient();
+  const lispWeldIds = await resolveLispWeldIds(supabase, lispCode);
   const safePage = Math.max(1, page);
   const from = (safePage - 1) * pageSize;
   const to = from + pageSize - 1;
@@ -1667,6 +1695,8 @@ export async function loadWeldJournalPage({
     weldTypeFilter,
     weldMethodFilter,
     welderName,
+    lispCode,
+    lispWeldIds,
     dateFrom,
     dateTo,
     seqFrom,
@@ -1706,31 +1736,31 @@ export async function loadWeldJournalPage({
   if (error && journalRequestUsedCreatedAt && /created_at/.test(error.message ?? "")) {
     journalHasCreatedAt = false;
     return loadWeldJournalPage({
-      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo,
+      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo,
     });
   }
   if (error && journalRequestUsedLinkedImages && /anh_moi_han_lien_ket/.test(error.message ?? "")) {
     journalHasLinkedImages = false;
     return loadWeldJournalPage({
-      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo,
+      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo,
     });
   }
   if (error && journalRequestUsedCaHan && /ca_han/.test(error.message ?? "")) {
     journalHasCaHan = false;
     return loadWeldJournalPage({
-      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo,
+      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo,
     });
   }
   if (error && journalRequestUsedExtras && isWeldExtrasColumnError(error.message)) {
     journalHasWeldExtras = false;
     return loadWeldJournalPage({
-      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo,
+      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo,
     });
   }
   if (error && journalRequestUsedSiteExtras && isWeldSiteColumnError(error.message)) {
     journalHasSiteExtras = false;
     return loadWeldJournalPage({
-      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo,
+      page, pageSize, query, project, projects, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo,
     });
   }
   if (error) {
@@ -1812,6 +1842,7 @@ export async function exportFilteredWeldJournal({
   weldTypeFilter = "Tất cả",
   weldMethodFilter = "Tất cả",
   welderName = "",
+  lispCode = "",
   dateFrom = "",
   dateTo = "",
   seqFrom = "",
@@ -1822,6 +1853,7 @@ export async function exportFilteredWeldJournal({
   }
 
   const supabase = createClient();
+  const lispWeldIds = await resolveLispWeldIds(supabase, lispCode);
   const filters: JournalListFilter = {
     query,
     project,
@@ -1831,6 +1863,8 @@ export async function exportFilteredWeldJournal({
     weldTypeFilter,
     weldMethodFilter,
     welderName,
+    lispCode,
+    lispWeldIds,
     dateFrom,
     dateTo,
     seqFrom,

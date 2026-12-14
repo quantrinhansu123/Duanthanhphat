@@ -1881,6 +1881,8 @@ export default function WeldingJournalList({
   // Lọc theo tên người hàn: gõ tên (một phần) là lọc, trễ ngắn để không gọi máy chủ mỗi phím.
   const [welderDraft, setWelderDraft] = useState("");
   const [welderName, setWelderName] = useState("");
+  const [lispDraft, setLispDraft] = useState("");
+  const [lispCode, setLispCode] = useState("");
   // Từ mối … tới mối …: theo số đuôi của Mã hệ thống (vd …-0039 → 39).
   const [seqFromDraft, setSeqFromDraft] = useState("");
   const [seqToDraft, setSeqToDraft] = useState("");
@@ -1891,6 +1893,7 @@ export default function WeldingJournalList({
   const pend = <T,>(setter: (value: T) => void) => (value: T) => { setter(value); setPending(true); };
   function applyFilters() {
     setWelderName(welderDraft.trim());
+    setLispCode(lispDraft.trim());
     setSeqFrom(seqFromDraft.replace(/\D/g, ""));
     setSeqTo(seqToDraft.replace(/\D/g, ""));
     setPending(false);
@@ -1914,7 +1917,7 @@ export default function WeldingJournalList({
   const [dateFrom, setDateFrom] = useState("2026-11-04");
   const [dateTo, setDateTo] = useState("");
   // Bộ lọc đang áp dụng cho bảng: theo dõi bộ lọc tức thời, trừ lúc đang chờ bấm «Lọc» (đóng băng đến khi bấm).
-  const liveFilters = { appliedQuery, projectKey: projectFilter.join("|"), resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo, qualityStatusFilter };
+  const liveFilters = { appliedQuery, projectKey: projectFilter.join("|"), resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo, qualityStatusFilter };
   const [committed, setCommitted] = useState(() => ({ ...liveFilters, projects: projectFilter }));
   useEffect(() => {
     if (pending) return;
@@ -1923,7 +1926,7 @@ export default function WeldingJournalList({
       return same ? cur : { ...liveFilters, projects: projectFilter };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, appliedQuery, projectFilter, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, dateFrom, dateTo, seqFrom, seqTo, qualityStatusFilter]);
+  }, [pending, appliedQuery, projectFilter, resultFilter, linkedWeldFilter, weldTypeFilter, weldMethodFilter, welderName, lispCode, dateFrom, dateTo, seqFrom, seqTo, qualityStatusFilter]);
   const [page, setPage] = useState(1);
   // Số mối hiện mỗi trang (nhớ theo trình duyệt): 50 / 100 / 200 / 500.
   const [pageSize, setPageSizeState] = useState(50);
@@ -2070,6 +2073,7 @@ export default function WeldingJournalList({
       weldTypeFilter: committed.qualityStatusFilter === "Đạt" ? "Sản xuất" : committed.weldTypeFilter,
       weldMethodFilter: committed.weldMethodFilter,
       welderName: committed.welderName,
+      lispCode: committed.lispCode,
       dateFrom: committed.dateFrom,
       dateTo: committed.dateTo,
       seqFrom: committed.seqFrom,
@@ -2484,6 +2488,7 @@ export default function WeldingJournalList({
           weldTypeFilter: committed.qualityStatusFilter === "Đạt" ? "Sản xuất" : committed.weldTypeFilter,
           weldMethodFilter: "FBW",
           welderName: committed.welderName,
+      lispCode: committed.lispCode,
           dateFrom: committed.dateFrom,
           dateTo: committed.dateTo,
           seqFrom: committed.seqFrom,
@@ -2542,6 +2547,7 @@ export default function WeldingJournalList({
         weldTypeFilter: committed.qualityStatusFilter === "Đạt" ? "Sản xuất" : committed.weldTypeFilter,
         weldMethodFilter: committed.weldMethodFilter,
         welderName: committed.welderName,
+      lispCode: committed.lispCode,
         dateFrom: committed.dateFrom,
         dateTo: committed.dateTo,
         seqFrom: committed.seqFrom,
@@ -3265,6 +3271,16 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
           <datalist id="journal-welder-names">
             {[...new Set(rows.map((row) => row.ten_tho_han).filter(Boolean))].map((name) => <option key={name} value={name} />)}
           </datalist>
+        </label>
+        <label className="min-w-0 text-xs font-semibold text-slate-700">
+          Mã vị trí (HT/HP/TT/TP)
+          <input
+            value={lispDraft}
+            onChange={(event) => { setLispDraft(event.target.value.toUpperCase()); setPending(true); }}
+            onKeyDown={(event) => { if (event.key === "Enter") applyFilters(); }}
+            placeholder="VD: HT0150 (gõ đủ mã)"
+            className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 shadow-2xs outline-hidden focus:border-[#0047AB] focus:ring-2 focus:ring-[#0047AB]/20"
+          />
         </label>
         <div className="col-span-full grid grid-cols-2 items-end gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-slate-700">
