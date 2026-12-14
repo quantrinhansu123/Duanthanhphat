@@ -3402,7 +3402,8 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
               className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left cursor-pointer"
             >
               <div className="min-w-0 flex-1">
-                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">{w.weldName}</span>
+                {/* Điện thoại: ưu tiên mã hiện trường (mối Tần suất / chưa có mã → dùng mã hệ thống) */}
+                <span className="block break-words font-mono text-[13px] font-bold text-[#0047AB]">{w.siteCode && w.siteCode !== "—" ? w.siteCode : w.weldName}</span>
                 <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
                   <span className="min-w-0 break-words text-xs font-semibold text-slate-900">{w.operator}</span>
                   <span className="shrink-0 font-mono text-[11px] text-slate-500">{w.performedDate}</span>
