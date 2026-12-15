@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import ComboInput from "@/components/ComboInput";
-import { reloadRecordSet, reviseRecord, saveRfiPrintInfo, type RecordSet, type RfiSummary, type RfiWeld } from "@/lib/weldQualityClient";
+import { loadRfiDetail, reloadRecordSet, reviseRecord, saveRfiPrintInfo, type RecordSet, type RfiSummary, type RfiWeld } from "@/lib/weldQualityClient";
 import WeldAcceptanceRecordPages, { acceptancePrintCss, Ed, EdViDate, type RecordEditor, type RecordKind } from "@/components/WeldAcceptanceRecordPages";
 import { exportPagesPdf, isTouchDevice, printOrPdfAcceptance } from "@/lib/pdfExport";
-import { fieldWeldCode, parseCoordinateCode } from "@/lib/weldCode";
+import { fieldWeldCode, parseCoordinateCode, replacePrintedSystemWeldCodes } from "@/lib/weldCode";
 import { ACCEPTANCE_TECHNICIAN, SITE_COMMANDER, RFI_PRINT_SAVED_KEYS, rfiScope, SIGNER_KEYS, BBNTCV_SIGNER_KEYS, SIGNER_PARTIES, loadSignerDefaults, saveSignerDefaults } from "@/lib/weldAcceptance";
 import { loadPersonnelPickerRows } from "@/lib/personnelCertificatesDb";
 import { loadJournalMachineOptions } from "@/lib/machineRunSchedulesDb";
@@ -79,8 +79,8 @@ export function initialRfiOverrides(r: { rfi: RfiSummary; projectName: string })
       const draft = local?.[key];
       if (typeof draft === "string") localOverrides[key] = draft;
     }
-    // doi_tuong nhớ chung cũ (không phân HH/SA) chỉ lấy khi khớp loại phiếu hiện tại.
-    const doiTuong = [saved.doi_tuong, localOverrides.doi_tuong, remembered?.doi_tuong, legacy?.doi_tuong]
+    // Mục 1 chứa danh sách mối của từng phiếu, không dùng lại làm mặc định chung.
+    const doiTuong = [saved.doi_tuong, localOverrides.doi_tuong]
       .map((value) => normalizeUltrasoundTitle(value))
       .find((value) => doiTuongFitsScope(value, info));
     const tvgsName = saved.nguoi_nhan || localOverrides.nguoi_nhan || (/phú quốc/i.test(r.projectName) ? "Trần Văn Thanh" : "");
@@ -103,9 +103,10 @@ export function initialRfiOverrides(r: { rfi: RfiSummary; projectName: string })
     return merged;
 }
 
-export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
+export default function WeldAcceptanceDocument({ view, onClose, onEditRfi, loadInviteCodes }: {
   view: View;
   onClose: () => void;
+  loadInviteCodes?: () => Promise<Pick<RfiWeld, "moi_han_id" | "ma_hien_truong">[]>;
   /** Mở form sửa phiếu YCNT (chỉ khi xem RFI). */
   onEditRfi?: (rfi: RfiSummary) => void;
 }) {
@@ -115,6 +116,8 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
   const [form, setForm] = useState<Record<string, string>>({ dia_diem: "", thanh_phan: "", ly_do: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [updatedCodes, setUpdatedCodes] = useState<Map<string, string | null | undefined>>();
+  const [codeStatus, setCodeStatus] = useState("");
   const [signatures, setSignatures] = useState<SignatureStore>({});
   // Hai bản in phiếu YCNT: có chữ ký dán sẵn (phát hành ngay) / không dán chữ ký (in ra ký trực tiếp).
   const [withSignatures, setWithSignatures] = useState(true);
@@ -132,10 +135,10 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
   const [rfiOverrides, setRfiOverrides] = useState<RfiOverrides>(() => (view.rfi ? initialRfiOverrides(view.rfi) : {}));
   function persistOverrides(next: RfiOverrides, immediate = false) {
     try { window.localStorage.setItem(rfiKey, JSON.stringify(next)); } catch { /* bỏ qua khi không lưu được */ }
-    // Nhớ theo loại HH/SA riêng — tránh phiếu SA tái dùng nội dung hình học.
+    // Chỉ nhớ nội dung tại vị trí theo loại phiếu.
     try {
       const scopeKey = rfiPrintScopeKey((view.rfi?.rfi.thong_tin ?? {}) as Record<string, unknown>);
-      window.localStorage.setItem(rfiPrintDefaultsKey(scopeKey), JSON.stringify({ doi_tuong: next.doi_tuong ?? "", noi_dung: next.noi_dung ?? "" }));
+      window.localStorage.setItem(rfiPrintDefaultsKey(scopeKey), JSON.stringify({ noi_dung: next.noi_dung ?? "" }));
     } catch { /* bỏ qua */ }
     if (printSaveTimer.current) window.clearTimeout(printSaveTimer.current);
     setPrintSaved("Đang lưu…");
@@ -238,10 +241,29 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
     } catch (e) { setError(e instanceof Error ? e.message : "Không lưu được bản sửa đổi."); } finally { setBusy(false); }
   }
 
+  async function refreshCodes() {
+    setBusy(true);
+    setCodeStatus("Đang cập nhật mã hiện trường…");
+    try {
+      if (view.rfi) {
+        const welds = loadInviteCodes ? await loadInviteCodes() : (await loadRfiDetail(view.rfi.rfi.id)).welds;
+        setUpdatedCodes(new Map(welds.map((weld) => [weld.moi_han_id, weld.ma_hien_truong])));
+      } else if (record) {
+        setRecord(await reloadRecordSet(record));
+      }
+      setCodeStatus("Đã cập nhật mã hiện trường.");
+    } catch {
+      setCodeStatus("Không cập nhật được mã hiện trường. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className={`${kind === "rfi" ? "" : "acceptance-print-root"} fixed inset-0 z-[100] overflow-auto bg-slate-900/70 p-3 sm:p-4`} role="dialog" aria-modal="true" aria-label={TITLES[kind]}>
       <style>{kind === "rfi" ? css : acceptancePrintCss}</style>
-      <div className="weld-doc-actions sticky top-0 z-[110] mx-auto mb-3 flex max-w-3xl flex-nowrap items-center justify-end gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+      <div className="weld-doc-actions sticky top-0 z-[110] mx-auto mb-3 flex max-w-3xl flex-nowrap items-center justify-end-safe gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+        {(view.rfi || record) && <button type="button" disabled={busy} onClick={() => void refreshCodes()} className="h-9 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-semibold disabled:opacity-50">Cập nhật mã hiện trường</button>}
         {kind === "rfi" && view.rfi && onEditRfi ? (
           <button type="button" onClick={() => onEditRfi(view.rfi!.rfi)} className="h-9 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-semibold text-slate-800 cursor-pointer hover:bg-slate-50">
             Sửa phiếu
@@ -264,14 +286,15 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
         )}
         {kind === "rfi" ? (
           <>
-            <button type="button" onClick={() => printVersion(true)} title="Chữ ký nhà thầu chính / phụ đã dán sẵn trên phiếu — dùng để phát hành ngay" className="h-9 whitespace-nowrap rounded-lg bg-[#0047AB] px-3 text-[13px] font-semibold text-white cursor-pointer hover:bg-[#00388A]">In có chữ ký</button>
-            <button type="button" onClick={() => printVersion(false)} title="Không dán chữ ký — in ra để ký trực tiếp" className="h-9 whitespace-nowrap rounded-lg border border-[#0047AB] bg-white px-3 text-[13px] font-semibold text-[#0047AB] cursor-pointer hover:bg-blue-50">In ký tay</button>
+            <button type="button" disabled={busy} onClick={() => printVersion(true)} title="Chữ ký nhà thầu chính / phụ đã dán sẵn trên phiếu — dùng để phát hành ngay" className="h-9 whitespace-nowrap rounded-lg bg-[#0047AB] px-3 text-[13px] font-semibold text-white cursor-pointer hover:bg-[#00388A]">In có chữ ký</button>
+            <button type="button" disabled={busy} onClick={() => printVersion(false)} title="Không dán chữ ký — in ra để ký trực tiếp" className="h-9 whitespace-nowrap rounded-lg border border-[#0047AB] bg-white px-3 text-[13px] font-semibold text-[#0047AB] cursor-pointer hover:bg-blue-50">In ký tay</button>
           </>
         ) : (
           <button type="button" disabled={busy} onClick={() => void printAcceptance()} className="h-9 whitespace-nowrap rounded-lg bg-[#0047AB] disabled:opacity-50 px-3 text-[13px] font-semibold text-white cursor-pointer hover:bg-[#00388A]">In / Lưu PDF</button>
         )}
         <button type="button" onClick={onClose} className="h-9 whitespace-nowrap rounded-lg border border-slate-300 bg-slate-100 px-3 text-[13px] font-semibold text-slate-900 cursor-pointer hover:bg-slate-200">Thoát</button>
       </div>
+      {codeStatus && <p role="status" className="weld-doc-actions mx-auto mb-3 max-w-3xl rounded-lg bg-white p-2 text-sm">{codeStatus}</p>}
       {kind === "rfi" && sigLoadError && (
         <p role="alert" className="weld-doc-actions mx-auto mb-3 max-w-3xl rounded-lg bg-red-50 p-2 text-sm text-red-700">Không tải được chữ ký đã lưu: {sigLoadError}</p>
       )}
@@ -420,7 +443,7 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi }: {
           <button type="button" disabled={busy} onClick={() => void saveRevision()} className="h-9 rounded-lg bg-[#0047AB] px-4 font-semibold text-white disabled:opacity-50 cursor-pointer">Lưu bản sửa đổi</button>
         </div>
       )}
-      {kind === "rfi" && view.rfi ? <RfiForm {...view.rfi} o={rfiOverrides} editor={{ draft: {}, set: (k, v) => setOverride(k as keyof RfiOverrides, v) }} signatures={withSignatures ? signatures : { ...signatures, "chi-huy-truong": undefined, "nha-thau-phu": undefined }} /> : (
+      {kind === "rfi" && view.rfi ? <RfiForm {...view.rfi} welds={view.rfi.welds.map((weld) => updatedCodes?.has(weld.moi_han_id) ? { ...weld, ma_hien_truong: updatedCodes.get(weld.moi_han_id) } : weld)} o={rfiOverrides} editor={{ draft: {}, set: (k, v) => setOverride(k as keyof RfiOverrides, v) }} signatures={withSignatures ? signatures : { ...signatures, "chi-huy-truong": undefined, "nha-thau-phu": undefined }} /> : (
       record ? <WeldAcceptanceRecordPages record={record} kind={kind as RecordKind} /> : null)}
     </div>
   );
@@ -485,6 +508,14 @@ function rfiPrintDefaultsKey(scopeKey: string) {
 /** Bản in cũ ghi «Nghiệm thu siêu âm mối hàn» — phiếu SA nay in «Nghiệm thu mối hàn». */
 function normalizeUltrasoundTitle(text: string | undefined) {
   return (text ?? "").replace(/Nghiệm thu siêu âm mối hàn/g, "Nghiệm thu mối hàn");
+}
+
+function refreshRfiWeldList(text: string, codes: string) {
+  if (!codes) return text;
+  return text.replace(
+    /(^[ \t]*(?:-[ \t]*)?Nghiệm thu (?:kích thước hình học, trực quan )?mối hàn[ \t]+)((?:[\w]+-)*(?:FBW|ATW)\s*-?\s*\d[\d\s-]*\d(?:\s*,\s*(?:[\w]+-)*(?:FBW|ATW)\s*-?\s*\d[\d\s-]*\d)*)/gim,
+    (_, heading: string) => heading + codes,
+  );
 }
 /** Nội dung mục 1 phải khớp loại phiếu: SA không được mang chữ hình học; HH không được mang chữ siêu âm. */
 function doiTuongFitsScope(text: string | undefined, info: Record<string, unknown>) {
@@ -588,13 +619,18 @@ export function RfiForm({ rfi, welds, projectName, signatures, o = {}, editor, b
   })();
   const blankDate = { d: "……", m: "……", y: "……" };
   // Mục 1: dòng tự sinh (hoặc dòng đã sửa) dạng chữ để vừa in vừa sửa trực tiếp được.
+  const codes = welds.map((w) => fieldWeldCode(null, w.ma_hien_truong) || "Chưa có mã hiện trường").join(", ");
   const doiTuongAuto: string[] = [
     ...((monitoring || t.loai_rfi === "ca-hai") ? [`${t.cong_viec === "gtus" ? "Giám sát và nghiệm thu giải toả ứng suất ray" : "Giám sát thi công hàn ray"} ${t.giam_sat?.trim() || tuyen}${t.pham_vi ? ` (${t.pham_vi})` : ""}`] : []),
-    ...(!monitoring ? (() => { const s = rfiScope(t), codes = welds.map((w) => fieldWeldCode(w.ma_lich_su, w.ma_hien_truong)).join(", "), pv = t.pham_vi ? ` (${t.pham_vi})` : "";
+    ...(!monitoring ? (() => { const s = rfiScope(t), pv = t.pham_vi ? ` (${t.pham_vi})` : "";
       return [...(s.geometry ? [`Nghiệm thu kích thước hình học, trực quan mối hàn ${codes}${pv}`] : []), ...(s.ultrasound ? [`Nghiệm thu mối hàn ${codes}${pv}`] : [])]; })() : []),
   ];
   // Chỉ dùng bản sửa khi khớp loại phiếu (SA không giữ chữ hình học từ phiếu HH).
-  const doiTuongSaved = normalizeUltrasoundTitle(o.doi_tuong);
+  const savedText = normalizeUltrasoundTitle(o.doi_tuong);
+  const refreshedText = monitoring ? savedText : refreshRfiWeldList(savedText, codes);
+  const doiTuongSaved = refreshedText === savedText
+    ? replacePrintedSystemWeldCodes(savedText, welds.map((w) => ({ systemCode: w.ma_lich_su, fieldCode: w.ma_hien_truong })))
+    : refreshedText;
   const doiTuong = doiTuongFitsScope(doiTuongSaved, t)
     ? lines(doiTuongSaved).map((x) => x.replace(/^-\s*/, ""))
     : doiTuongAuto;
@@ -626,7 +662,7 @@ export function RfiForm({ rfi, welds, projectName, signatures, o = {}, editor, b
       {editor
         ? <Ed block k="doi_tuong" v={doiTuong.map((x) => `- ${x}`).join("\n")} editor={editor} ph={DOTS} />
         : doiTuong.map((x) => <p key={x}>- {x}</p>)}
-      {missingRoutes.length > 0 && !hasRouteOverride && <p className="weld-doc-actions text-red-600">Chưa xác định tuyến: {missingRoutes.map((w) => fieldWeldCode(w.ma_lich_su, w.ma_hien_truong)).join(", ")}</p>}
+      {missingRoutes.length > 0 && !hasRouteOverride && <p className="weld-doc-actions text-red-600">Chưa xác định tuyến: {missingRoutes.map((w) => (fieldWeldCode(null, w.ma_hien_truong) || "Chưa có mã hiện trường")).join(", ")}</p>}
       <p className={`${heading} mt-6`}>2. Thời gian và vị trí nghiệm thu: <EdViDate lead="Ngày" k="ngay_nt" iso={ntIso} fallback={blankDate} editor={editor} /></p>
       <p className="pl-3"><Ed time k="gio" v={gio} editor={editor} ph="…h…" /> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Km<Ed k="km_dau" v={(o.km_dau?.trim() || (monitoring ? t.kmFrom : km[0]?.v) || "").replace(/^\s*km\s*/i, "")} editor={editor} ph={DOTS} />{(o.noi_dung?.trim() || editor) ? <>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <Ed k="noi_dung" v={o.noi_dung?.trim() ?? ""} editor={editor} ph="" /></> : null}</p>
       <p className={`${heading} mt-6`}>3. Đánh giá công việc:</p>

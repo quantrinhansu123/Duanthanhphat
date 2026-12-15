@@ -524,6 +524,22 @@ export function fieldWeldCode(systemCode?: string | null, fieldCode?: string | n
   return (fieldCode || systemCode || "").trim().replace(/^PQ-/i, "");
 }
 
+/** Cập nhật mã cũ trong nội dung in đã lưu, giữ nguyên phần chữ người dùng nhập. */
+export function replacePrintedSystemWeldCodes(
+  text: string | undefined,
+  welds: { systemCode: string; fieldCode?: string | null }[],
+): string | undefined {
+  const replacements = new Map<string, string>();
+  for (const { systemCode, fieldCode } of welds) {
+    if (!systemCode || !fieldCode?.trim()) continue;
+    const printedCode = fieldWeldCode(null, fieldCode);
+    replacements.set(systemCode.toUpperCase(), printedCode);
+    replacements.set(fieldWeldCode(systemCode).toUpperCase(), printedCode);
+  }
+  return text?.replace(/\b(?:[\w]+-)*(?:FBW|ATW)[-\s]?\d{2}[-\s]?\d{2}[-\s]?\d{2}[-\s]?\d+\b/gi,
+    (code) => replacements.get(code.toUpperCase()) ?? code);
+}
+
 /** So khớp tìm kiếm mã mối bỏ qua dấu gạch / khoảng trắng / hoa thường («051126 0012» khớp «PQ-FBW-05-11-26-0012»). */
 export function weldCodeMatches(code: string, query: string): boolean {
   const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");

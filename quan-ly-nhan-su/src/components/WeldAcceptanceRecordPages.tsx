@@ -4,7 +4,7 @@ import type { CSSProperties, FocusEvent } from "react";
 import type { RecordSet } from "@/lib/weldQualityClient";
 import PrintFrame from "@/components/PrintFrame";
 import { ACCEPTANCE_TECHNICIAN, rfiScope, SIGNER_PARTIES, DEFAULT_SIGNERS, loadSignerDefaults, bbntcvSo } from "@/lib/weldAcceptance";
-import { fieldWeldCode } from "@/lib/weldCode";
+import { fieldWeldCode, replacePrintedSystemWeldCodes } from "@/lib/weldCode";
 import { GEOMETRY_CRITERIA, evaluateGeometry, evaluateGeometryCriterion, type GeometryLimits, type GeometryMeasurements } from "@/lib/weldQuality";
 
 export type RecordKind = "phu-luc" | "giai-doan" | "hoan-thanh";
@@ -350,7 +350,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
     // Địa điểm là nơi thi công; lý trình đã có ở mục Vị trí nên không in lại ở đây (kể cả dữ liệu cũ nhập «Lý trình …»).
     const location = (t.dia_diem && !/^s*lý trình/i.test(t.dia_diem) ? t.dia_diem : "") || (pq ? "Phú Quốc - An Giang" : "");
     const packageName = t.goi_thau || (pq ? "Gói thầu XL-03: Cung cấp và thi công lắp đặt hệ thống ray" : "");
-    const codes = rows.map((r) => fieldWeldCode(String(r.du_lieu_chot.moi_han?.ma_lich_su ?? ""), r.du_lieu_chot.moi_han?.ma_hien_truong as string | null | undefined)).filter(Boolean);
+    const weldCodes = rows.map((r) => ({ systemCode: str(r.du_lieu_chot.moi_han?.ma_lich_su), fieldCode: str(r.du_lieu_chot.moi_han?.ma_hien_truong) }));
     const pointRows = rows.map((r) => r.du_lieu_chot.moi_han ?? {});
     const chainage = pointRows.map((w) => w.ly_trinh).filter(Boolean).map(String);
     const sortedChainage = chainage
@@ -483,7 +483,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
                         return (
                           <tr key={i}>
                             <td>{pageIndex * ROWS_PER_PAGE + i + 1}</td>
-                            <td className="weld-name">{fieldWeldCode(str(w.ma_lich_su), w.ma_hien_truong as string | null | undefined)}</td>
+                            <td className="weld-name">{fieldWeldCode(null, str(w.ma_hien_truong)) || "Chưa có mã hiện trường"}</td>
                             <td>{str(w.loai_ray)}</td>
                             {t.an_ly_trinh === "0" && <td>{str(w.ly_trinh)}</td>}
                             <td>{left}</td>
@@ -596,7 +596,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
       const ntc = t.ben_moi || (pq ? "Tập đoàn đường sắt quốc gia Việt Nam" : blank);
       const ntp = "Công ty cổ phần công trình Thành Phát";
       // Tên mối hàn: liệt kê đủ, không thêm «……» ở cuối.
-      const weldNames = codes.length ? codes.join(", ") : "……………………";
+      const weldNames = weldCodes.map(({ fieldCode }) => fieldWeldCode(null, fieldCode) || "Chưa có mã hiện trường").join(", ");
       // Tháng / năm tự lấy hiện tại; ngày để trống cho người dùng tự chọn (chọn ở «Sửa thông tin in» thì in đủ ngày).
       const nowDate = new Date();
       const wp = acceptanceDate ? parts : { d: "……", m: String(nowDate.getMonth() + 1).padStart(2, "0"), y: String(nowDate.getFullYear()) };
@@ -641,7 +641,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
 
           <h3>3. Vị trí nghiệm thu:</h3>
           <p>Lý trình: Từ : Km <Ed k="kmFrom" v={kmRaw(kmFrom)} editor={editor} ph="…………" /> đến Km <Ed k="kmTo" v={kmRaw(kmTo)} editor={editor} ph="…………" />.</p>
-          <p>Tên mối hàn: <Ed k="ten_moi_han" v={t.ten_moi_han?.trim() || (codes.length ? weldNames : "")} editor={editor} /></p>
+          <p>Tên mối hàn: <Ed k="ten_moi_han" v={replacePrintedSystemWeldCodes(t.ten_moi_han?.trim(), weldCodes) || weldNames} editor={editor} /></p>
 
           <h3>4. Thành phần trực tiếp tham gia nghiệm thu:</h3>
           {([

@@ -25,7 +25,7 @@ const infoFromTicket = (t: Ticket): TicketInfo => {
     tuyen_thuong: v.tuyen_thuong === "1", tuyen_ha: v.tuyen_ha === "1", gio_bat_dau: v.gio_bat_dau || "08:00" };
 };
 type Evidence = { co_the_dat: boolean; ngay_mai: string; truc_quan: string; gia_tri_do: GeometryMeasurements; ngay_ndt: string | null; ket_qua_ndt: string | null; phuong_phap_ndt: string; ten_tieu_chuan: string | null };
-type Item = { moi_han_id: string; ma_lich_su: string; ma_diem?: string | null; ly_trinh?: string | null; current?: Evidence | null; version?: number; du_lieu_chot: Evidence; ket_qua: string | null; ly_do: string | null; ngay_sieu_am_thuc_te?: string | null };
+type Item = { moi_han_id: string; ma_lich_su: string; ma_hien_truong?: string | null; ma_diem?: string | null; ly_trinh?: string | null; current?: Evidence | null; version?: number; du_lieu_chot: Evidence; ket_qua: string | null; ly_do: string | null; ngay_sieu_am_thuc_te?: string | null };
 type Detail = { ticket: Ticket; items: Item[] };
 type List = { candidates: Candidate[]; tickets: Ticket[] };
 type Decision = { ket_qua: string; ly_do: string };
@@ -982,12 +982,12 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
         )}
       </form>
     </div>}
-    {doc === "invite" && detail && createPortal(<WeldAcceptanceDocument onClose={() => setDoc(null)} view={{ kind: "rfi", rfi: {
+    {doc === "invite" && detail && createPortal(<WeldAcceptanceDocument onClose={() => setDoc(null)} loadInviteCodes={async () => (await request<Detail>("split-detail", { id: detail.ticket.id })).items} view={{ kind: "rfi", rfi: {
       projectName,
       rfi: { ...detail.ticket, trang_thai: detail.ticket.ngay_nghiem_thu ? "Đã hoàn thành" : "Đã phát hành", created_at: "",
         tong_moi: detail.items.length, con_lai: detail.ticket.ngay_nghiem_thu ? 0 : detail.items.length,
         thong_tin: { ...(detail.ticket.thong_tin ?? {}), loai_rfi: detail.ticket.thong_tin?.loai_rfi === "ca-hai" ? "ca-hai" : "nghiem-thu", nt_hinh_hoc: kind === "hinh-hoc" ? "1" : "", nt_sieu_am: kind === "sieu-am" ? "1" : "" } },
-      welds: detail.items.map(i => ({ moi_han_id: i.moi_han_id, ma_lich_su: i.ma_lich_su, ly_trinh: i.ly_trinh ?? null, ma_diem: i.ma_diem ?? null,
+      welds: detail.items.map(i => ({ moi_han_id: i.moi_han_id, ma_lich_su: i.ma_lich_su, ma_hien_truong: i.ma_hien_truong, ly_trinh: i.ly_trinh ?? null, ma_diem: i.ma_diem ?? null,
         con_hieu_luc: !detail.ticket.ngay_nghiem_thu, ngay_thuc_hien: null, vi_do: null, kinh_do: null,
         phien_ban: i.version ?? 0, tinh_trang: i.ket_qua ?? "Chưa nghiệm thu", du_dieu_kien_nghiem_thu: Boolean(i.current?.co_the_dat) })),
     } }} />, document.body)}

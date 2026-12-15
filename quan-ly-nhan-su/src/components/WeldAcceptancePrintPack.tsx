@@ -43,6 +43,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
     return () => window.removeEventListener("beforeunload", warn);
   }, [draftCount, local]);
   const [record, setRecord] = useState(initial);
+  const [codeStatus, setCodeStatus] = useState("");
   const [editing, setEditing] = useState(false);
   const [skipOpen, setSkipOpen] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -193,6 +194,19 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
     ?? [...(record.sua_doi ?? [])].sort((a, b) => b.phien_ban - a.phien_ban).map((r) => (r.thong_tin as Record<string, string> | null)?.an_ly_trinh).find((v) => v !== undefined)
     ?? (record.dot.thong_tin as Record<string, string> | null)?.an_ly_trinh) !== "0"; // mặc định ẩn cột lý trình; tick «Cột lý trình» mới hiện
 
+  async function refreshCodes() {
+    setBusy(true);
+    setCodeStatus("Đang cập nhật mã hiện trường…");
+    try {
+      setRecord(await reloadRecordSet(record));
+      setCodeStatus("Đã cập nhật mã hiện trường.");
+    } catch {
+      setCodeStatus("Không cập nhật được mã hiện trường. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className="acceptance-print-root fixed inset-0 z-[100] overflow-auto bg-slate-900/70 p-3 sm:p-4" role="dialog" aria-modal="true" aria-label="In bộ biên bản nghiệm thu">
     <style>{acceptancePrintCss}</style>
     <div className="weld-print-pack-actions mx-auto mb-3 flex max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
@@ -207,8 +221,10 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
           ))}
         </div>
         {missing.length > 0 && <p role="alert" className="text-sm text-amber-800">Thiếu {missing.length} biên bản. Hãy tải lại hồ sơ.</p>}
+        {codeStatus && <p role="status" className="text-sm">{codeStatus}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
+        {!local && <button type="button" disabled={busy} onClick={() => void refreshCodes()} className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold disabled:opacity-50">Cập nhật mã hiện trường</button>}
         <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold" title="Ẩn / hiện cột Lý trình mối hàn trên phụ lục">
           <input type="checkbox" checked={!lyTrinhHidden} onChange={(e) => setDraft((cur) => ({ ...cur, an_ly_trinh: e.target.checked ? "0" : "1" }))} />
           Cột lý trình

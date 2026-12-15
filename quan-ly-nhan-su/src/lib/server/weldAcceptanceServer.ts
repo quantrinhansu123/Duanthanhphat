@@ -939,10 +939,16 @@ export async function updateRfi(body: Record<string, unknown>) {
 }
 
 /** Mối của RFI kèm tình trạng hiện tại để chọn nghiệm thu. */
+async function loadFieldWeldCodes(ids: string[]) {
+  const rows = await chunked<{ id: string; ma_hien_truong: string | null }>([...new Set(ids)],
+    (part) => db().from("lich_su_moi_han").select("id,ma_hien_truong").in("id", part));
+  return new Map(rows.map((row) => [row.id, row.ma_hien_truong?.trim() || null]));
+}
+
 export async function loadRfiDetail(rfiId: string) {
   const { data: rfi, error } = await db().from("phieu_yeu_cau_nghiem_thu").select("*").eq("id", rfiId).single();
   if (error) throw error;
-  const links = await fetchAll<{ moi_han_id: string; con_hieu_luc: boolean; du_lieu_chot: { moi_han?: { ma_lich_su?: string; ngay_thuc_hien?: string | null } } }>((a, b) =>
+  const links = await fetchAll<{ moi_han_id: string; con_hieu_luc: boolean; du_lieu_chot: { moi_han?: { ma_lich_su?: string; ma_hien_truong?: string | null; ngay_thuc_hien?: string | null } } }>((a, b) =>
     db().from("phieu_yeu_cau_nghiem_thu_moi").select("moi_han_id,con_hieu_luc,du_lieu_chot").eq("phieu_id", rfiId).order("moi_han_id").range(a, b));
   const quality = await chunked<{ moi_han_id: string; phien_ban: number | null; tinh_trang: string; du_dieu_kien_nghiem_thu: boolean }>(
     links.map((l) => l.moi_han_id), (p) => db().from("chat_luong_moi_han").select("moi_han_id,phien_ban,tinh_trang,du_dieu_kien_nghiem_thu").in("moi_han_id", p));
@@ -960,15 +966,14 @@ export async function loadRfiDetail(rfiId: string) {
   const points = await chunked<{ lich_su_moi_han_id: string; ma_diem: string | null; ly_trinh: string | null; kinh_do: number | null; vi_do: number | null }>(
     links.map((l) => l.moi_han_id), (p) => db().from("toa_do").select("lich_su_moi_han_id,ma_diem,ly_trinh,kinh_do,vi_do").in("lich_su_moi_han_id", p));
   // Mã hiện trường hiện tại của từng mối (bản chốt chỉ giữ mã hệ thống) — phiếu in phải ghi mã hiện trường.
-  const siteCodes = new Map((await chunked<{ id: string; ma_hien_truong: string | null }>(
-    links.map((l) => l.moi_han_id), (p) => db().from("lich_su_moi_han").select("id,ma_hien_truong").in("id", p))).map((r) => [r.id, r.ma_hien_truong]));
+  const siteCodes = await loadFieldWeldCodes(links.map((l) => l.moi_han_id));
   const where = new Map<string, (typeof points)[number]>();
   for (const pt of points) { // ưu tiên điểm có toạ độ hợp lệ
     const cur = where.get(pt.lich_su_moi_han_id);
     if (!cur || (cur.vi_do == null && pt.vi_do != null)) where.set(pt.lich_su_moi_han_id, pt);
   }
   const welds = links.map((l) => ({ moi_han_id: l.moi_han_id, con_hieu_luc: l.con_hieu_luc,
-    ma_lich_su: l.du_lieu_chot.moi_han?.ma_lich_su ?? "", ma_hien_truong: siteCodes.get(l.moi_han_id) ?? null, ngay_thuc_hien: l.du_lieu_chot.moi_han?.ngay_thuc_hien ?? null,
+    ma_lich_su: l.du_lieu_chot.moi_han?.ma_lich_su ?? "", ma_hien_truong: siteCodes.get(l.moi_han_id) ?? l.du_lieu_chot.moi_han?.ma_hien_truong ?? null, ngay_thuc_hien: l.du_lieu_chot.moi_han?.ngay_thuc_hien ?? null,
     ly_trinh: where.get(l.moi_han_id)?.ly_trinh ?? null,
     ma_diem: where.get(l.moi_han_id)?.ma_diem ?? null,
     vi_do: where.get(l.moi_han_id)?.vi_do == null ? null : Number(where.get(l.moi_han_id)?.vi_do),
@@ -1071,6 +1076,7 @@ export async function loadGeometryRecord(ticketId: string, extra: Record<string,
     const d = r.du_lieu_chot ?? {};
     const pt = where.get(r.moi_han_id);
     const mh: Record<string, unknown> = { ma_lich_su: r.ma_lich_su, ...(weldInfo.get(r.moi_han_id) ?? {}), ...(reportInfo.get(r.moi_han_id) ?? {}), ...((d.moi_han as Record<string, unknown>) ?? {}) };
+    mh.ma_hien_truong = weldInfo.get(r.moi_han_id)?.ma_hien_truong || mh.ma_hien_truong;
     if (!mh.ma_diem && pt?.ma_diem) mh.ma_diem = pt.ma_diem;
     if (!mh.ly_trinh && pt?.ly_trinh) mh.ly_trinh = pt.ly_trinh;
     return { moi_han_id: r.moi_han_id, ket_qua: isDraft ? "Đạt" : pending ? "" : r.ket_qua ?? "Đạt", ly_do: r.ly_do,
@@ -1193,6 +1199,11 @@ export async function loadRecordSet(dotId: string) {
   // Bản chốt có thể được lập trước khi mối hàn gắn điểm GPS → bổ sung mã điểm / lý trình còn trống từ toa_do.
   type Snap = { moi_han?: Record<string, unknown> };
   const weldRows = (welds.data ?? []) as { moi_han_id: string; du_lieu_chot: Snap | null }[];
+  const siteCodes = await loadFieldWeldCodes(weldRows.map((w) => w.moi_han_id));
+  for (const weld of weldRows) {
+    const code = siteCodes.get(weld.moi_han_id);
+    if (code) weld.du_lieu_chot = { ...weld.du_lieu_chot, moi_han: { ...weld.du_lieu_chot?.moi_han, ma_hien_truong: code } };
+  }
   const needsPoint = weldRows.filter((w) => !w.du_lieu_chot?.moi_han?.ma_diem || !w.du_lieu_chot?.moi_han?.ly_trinh).map((w) => w.moi_han_id);
   if (needsPoint.length) {
     const points = await chunkedPages<{ lich_su_moi_han_id: string; ma_diem: string | null; ly_trinh: string | null }>(
@@ -1649,7 +1660,7 @@ export async function splitAcceptance(body: Record<string, unknown>, actor: stri
     return forwardGeometryTicket(ticket.data, actor);
   }
   if (body.action === "split-detail") {
-    type SplitDetailWeld = { moi_han_id: string; ma_lich_su: string; ket_qua: string | null; ly_do: string | null; du_lieu_chot: Record<string, unknown>; ngay_sieu_am_thuc_te?: string | null };
+    type SplitDetailWeld = { moi_han_id: string; ma_lich_su: string; ket_qua: string | null; ly_do: string | null; du_lieu_chot: Record<string, unknown> & { moi_han?: { ma_hien_truong?: string | null } }; ngay_sieu_am_thuc_te?: string | null };
     const withActualDate = kind === "sieu-am" && typeof ticket.data.nhat_ky_theo_ngay_sieu_am === "boolean";
     const rows = await fetchAll<SplitDetailWeld>((a, b) => {
       const welds = db().from("phieu_nt_tach_moi");
@@ -1661,7 +1672,8 @@ export async function splitAcceptance(body: Record<string, unknown>, actor: stri
     const points = await chunked<{ lich_su_moi_han_id: string; ma_diem: string | null; ly_trinh: string | null }>(
       rows.map(r => r.moi_han_id), part => db().from("toa_do").select("lich_su_moi_han_id,ma_diem,ly_trinh").in("lich_su_moi_han_id", part));
     const locations = new Map(points.map(p => [p.lich_su_moi_han_id, p]));
-    const items = rows.map(r => ({ ...r, ma_diem: locations.get(r.moi_han_id)?.ma_diem ?? null, ly_trinh: locations.get(r.moi_han_id)?.ly_trinh ?? null }));
+    const siteCodes = await loadFieldWeldCodes(rows.map((r) => r.moi_han_id));
+    const items = rows.map(r => ({ ...r, ma_hien_truong: siteCodes.get(r.moi_han_id) ?? r.du_lieu_chot?.moi_han?.ma_hien_truong ?? null, ma_diem: locations.get(r.moi_han_id)?.ma_diem ?? null, ly_trinh: locations.get(r.moi_han_id)?.ly_trinh ?? null }));
     if (!ticket.data.ngay_nghiem_thu && items.length) {
       const ids = items.map(r => r.moi_han_id);
       const [eligible, inspections] = await Promise.all([
