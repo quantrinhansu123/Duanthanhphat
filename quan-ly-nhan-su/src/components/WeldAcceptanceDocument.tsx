@@ -590,7 +590,7 @@ export function RfiForm({ rfi, welds, projectName, signatures, o = {}, editor, b
   // Mục 1: dòng tự sinh (hoặc dòng đã sửa) dạng chữ để vừa in vừa sửa trực tiếp được.
   const doiTuongAuto: string[] = [
     ...((monitoring || t.loai_rfi === "ca-hai") ? [`${t.cong_viec === "gtus" ? "Giám sát và nghiệm thu giải toả ứng suất ray" : "Giám sát thi công hàn ray"} ${t.giam_sat?.trim() || tuyen}${t.pham_vi ? ` (${t.pham_vi})` : ""}`] : []),
-    ...(!monitoring ? (() => { const s = rfiScope(t), codes = welds.map((w) => fieldWeldCode(w.ma_lich_su)).join(", "), pv = t.pham_vi ? ` (${t.pham_vi})` : "";
+    ...(!monitoring ? (() => { const s = rfiScope(t), codes = welds.map((w) => fieldWeldCode(w.ma_lich_su, w.ma_hien_truong)).join(", "), pv = t.pham_vi ? ` (${t.pham_vi})` : "";
       return [...(s.geometry ? [`Nghiệm thu kích thước hình học, trực quan mối hàn ${codes}${pv}`] : []), ...(s.ultrasound ? [`Nghiệm thu mối hàn ${codes}${pv}`] : [])]; })() : []),
   ];
   // Chỉ dùng bản sửa khi khớp loại phiếu (SA không giữ chữ hình học từ phiếu HH).
@@ -626,7 +626,7 @@ export function RfiForm({ rfi, welds, projectName, signatures, o = {}, editor, b
       {editor
         ? <Ed block k="doi_tuong" v={doiTuong.map((x) => `- ${x}`).join("\n")} editor={editor} ph={DOTS} />
         : doiTuong.map((x) => <p key={x}>- {x}</p>)}
-      {missingRoutes.length > 0 && !hasRouteOverride && <p className="weld-doc-actions text-red-600">Chưa xác định tuyến: {missingRoutes.map((w) => fieldWeldCode(w.ma_lich_su)).join(", ")}</p>}
+      {missingRoutes.length > 0 && !hasRouteOverride && <p className="weld-doc-actions text-red-600">Chưa xác định tuyến: {missingRoutes.map((w) => fieldWeldCode(w.ma_lich_su, w.ma_hien_truong)).join(", ")}</p>}
       <p className={`${heading} mt-6`}>2. Thời gian và vị trí nghiệm thu: <EdViDate lead="Ngày" k="ngay_nt" iso={ntIso} fallback={blankDate} editor={editor} /></p>
       <p className="pl-3"><Ed time k="gio" v={gio} editor={editor} ph="…h…" /> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Km<Ed k="km_dau" v={(o.km_dau?.trim() || (monitoring ? t.kmFrom : km[0]?.v) || "").replace(/^\s*km\s*/i, "")} editor={editor} ph={DOTS} />{(o.noi_dung?.trim() || editor) ? <>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <Ed k="noi_dung" v={o.noi_dung?.trim() ?? ""} editor={editor} ph="" /></> : null}</p>
       <p className={`${heading} mt-6`}>3. Đánh giá công việc:</p>

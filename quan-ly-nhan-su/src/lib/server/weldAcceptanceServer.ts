@@ -954,13 +954,16 @@ export async function loadRfiDetail(rfiId: string) {
   // Vị trí hiện trường của từng mối (lý trình + toạ độ) để phiếu có link dẫn thẳng tới mối.
   const points = await chunked<{ lich_su_moi_han_id: string; ma_diem: string | null; ly_trinh: string | null; kinh_do: number | null; vi_do: number | null }>(
     links.map((l) => l.moi_han_id), (p) => db().from("toa_do").select("lich_su_moi_han_id,ma_diem,ly_trinh,kinh_do,vi_do").in("lich_su_moi_han_id", p));
+  // Mã hiện trường hiện tại của từng mối (bản chốt chỉ giữ mã hệ thống) — phiếu in phải ghi mã hiện trường.
+  const siteCodes = new Map((await chunked<{ id: string; ma_hien_truong: string | null }>(
+    links.map((l) => l.moi_han_id), (p) => db().from("lich_su_moi_han").select("id,ma_hien_truong").in("id", p))).map((r) => [r.id, r.ma_hien_truong]));
   const where = new Map<string, (typeof points)[number]>();
   for (const pt of points) { // ưu tiên điểm có toạ độ hợp lệ
     const cur = where.get(pt.lich_su_moi_han_id);
     if (!cur || (cur.vi_do == null && pt.vi_do != null)) where.set(pt.lich_su_moi_han_id, pt);
   }
   const welds = links.map((l) => ({ moi_han_id: l.moi_han_id, con_hieu_luc: l.con_hieu_luc,
-    ma_lich_su: l.du_lieu_chot.moi_han?.ma_lich_su ?? "", ngay_thuc_hien: l.du_lieu_chot.moi_han?.ngay_thuc_hien ?? null,
+    ma_lich_su: l.du_lieu_chot.moi_han?.ma_lich_su ?? "", ma_hien_truong: siteCodes.get(l.moi_han_id) ?? null, ngay_thuc_hien: l.du_lieu_chot.moi_han?.ngay_thuc_hien ?? null,
     ly_trinh: where.get(l.moi_han_id)?.ly_trinh ?? null,
     ma_diem: where.get(l.moi_han_id)?.ma_diem ?? null,
     vi_do: where.get(l.moi_han_id)?.vi_do == null ? null : Number(where.get(l.moi_han_id)?.vi_do),
