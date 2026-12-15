@@ -743,8 +743,8 @@ function RfiPanel({
                   <thead className="sticky top-0 bg-slate-50"><tr><th className="p-2 w-8" /><th className="p-2 text-left">Mã mối</th><th className="p-2 text-left">Ngày hàn</th><th className="p-2 text-left">Lý trình</th><th className="p-2 text-left">Tình trạng</th></tr></thead>
                   <tbody>{rows.map((r) => (
                     <tr key={r.id} className="border-t border-slate-100">
-                      <td className="p-2"><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={r.ma_lich_su} /></td>
-                      <td className="p-2" title={r.ma_lich_su}>{fieldWeldCode(r.ma_lich_su)}</td><td className="p-2">{r.ngay_thuc_hien ?? "—"}</td><td className="p-2">{r.ly_trinh ?? "—"}</td><td className="p-2">{r.tinh_trang}</td>
+                      <td className="p-2"><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={fieldWeldCode(r.ma_lich_su, r.ma_hien_truong)} /></td>
+                      <td className="p-2" title={r.ma_lich_su}>{fieldWeldCode(r.ma_lich_su, r.ma_hien_truong)}</td><td className="p-2">{r.ngay_thuc_hien ?? "—"}</td><td className="p-2">{r.ly_trinh ?? "—"}</td><td className="p-2">{r.tinh_trang}</td>
                     </tr>))}</tbody>
                 </table>
               </div>

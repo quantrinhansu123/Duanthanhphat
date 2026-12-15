@@ -261,6 +261,7 @@ type QualityRow = {
   tinh_trang: string;
   du_dieu_kien_rfi: boolean;
   ma_lich_su?: string;
+  ma_hien_truong?: string | null;
   ngay_thuc_hien?: string | null;
 };
 
@@ -277,6 +278,7 @@ function isMissingRfiCacheColumn(error: unknown) {
 type CacheWeldRow = {
   id: string;
   ma_lich_su: string;
+  ma_hien_truong: string | null;
   ngay_thuc_hien: string | null;
   tinh_trang_chat_luong: string;
   du_dieu_kien_rfi: boolean;
@@ -286,7 +288,7 @@ type CacheWeldRow = {
 async function loadRfiQualityRows(projectId: string): Promise<{ fromCache: boolean; rows: QualityRow[] }> {
   try {
     const welds = await fetchAll<CacheWeldRow>((a, b) => db().from("lich_su_moi_han")
-      .select("id,ma_lich_su,ngay_thuc_hien,tinh_trang_chat_luong,du_dieu_kien_rfi")
+      .select("id,ma_lich_su,ma_hien_truong,ngay_thuc_hien,tinh_trang_chat_luong,du_dieu_kien_rfi")
       .eq("du_an_id", projectId)
       .order("id")
       .range(a, b));
@@ -298,6 +300,7 @@ async function loadRfiQualityRows(projectId: string): Promise<{ fromCache: boole
         tinh_trang: w.tinh_trang_chat_luong,
         du_dieu_kien_rfi: Boolean(w.du_dieu_kien_rfi),
         ma_lich_su: w.ma_lich_su,
+        ma_hien_truong: w.ma_hien_truong,
         ngay_thuc_hien: w.ngay_thuc_hien,
       })),
     };
@@ -391,10 +394,11 @@ export async function loadRfiCandidates(body: Record<string, unknown>) {
       ? Promise.resolve(eligible.map((q) => ({
           id: q.moi_han_id,
           ma_lich_su: q.ma_lich_su ?? "",
+          ma_hien_truong: q.ma_hien_truong ?? null,
           ngay_thuc_hien: q.ngay_thuc_hien ?? null,
         })))
-      : chunked<{ id: string; ma_lich_su: string; ngay_thuc_hien: string | null }>(ids, (p) =>
-          db().from("lich_su_moi_han").select("id,ma_lich_su,ngay_thuc_hien").in("id", p)),
+      : chunked<{ id: string; ma_lich_su: string; ma_hien_truong: string | null; ngay_thuc_hien: string | null }>(ids, (p) =>
+          db().from("lich_su_moi_han").select("id,ma_lich_su,ma_hien_truong,ngay_thuc_hien").in("id", p)),
     chunked<{ lich_su_moi_han_id: string; ly_trinh: string | null }>(ids, (p) =>
       db().from("toa_do").select("lich_su_moi_han_id,ly_trinh").in("lich_su_moi_han_id", p)),
   ]);
@@ -404,6 +408,7 @@ export async function loadRfiCandidates(body: Record<string, unknown>) {
   const rows: RfiCandidate[] = welds.map((w) => ({
     id: w.id,
     ma_lich_su: w.ma_lich_su,
+    ma_hien_truong: w.ma_hien_truong,
     ngay_thuc_hien: w.ngay_thuc_hien,
     ly_trinh: km.get(w.id) ?? null,
     phien_ban: phienBan.get(w.id) ?? meta.get(w.id)?.phien_ban ?? 0,

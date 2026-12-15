@@ -28,6 +28,8 @@ export function rfiChildSigning(children: { loai: string; ngay_nghiem_thu: strin
 export type RfiCandidate = {
   id: string;
   ma_lich_su: string;
+  /** Mã hiện trường (nhật ký hàn) — mã in/hiển thị; mối chưa có thì dùng mã hệ thống. */
+  ma_hien_truong?: string | null;
   ngay_thuc_hien: string | null;
   ly_trinh: string | null;
   phien_ban: number;
@@ -79,10 +81,13 @@ export function filterRfiCandidates(rows: RfiCandidate[], f: RfiCandidateFilter)
   if ((f.kmFrom && kmFrom == null) || (f.kmTo && kmTo == null)) throw new Error("Lý trình không hợp lệ (ví dụ Km12+345).");
   const byKm = kmFrom != null || kmTo != null;
   const missingChainage: string[] = [];
+  // Người dùng nhìn thấy mã hiện trường nên gõ tìm/khoảng theo mã đó; vẫn nhận mã hệ thống.
+  const codesOf = (r: RfiCandidate) => [r.ma_hien_truong?.trim(), r.ma_lich_su].filter((c): c is string => Boolean(c));
   const out = rows.filter((r) => {
-    if (q && !weldCodeMatches(r.ma_lich_su, q)) return false;
-    if (f.nameFrom && compareWeldCodes(r.ma_lich_su, f.nameFrom) < 0) return false;
-    if (f.nameTo && compareWeldCodes(r.ma_lich_su, f.nameTo) > 0) return false;
+    const codes = codesOf(r);
+    if (q && !codes.some((c) => weldCodeMatches(c, q))) return false;
+    if (f.nameFrom && !codes.some((c) => compareWeldCodes(c, f.nameFrom!) >= 0)) return false;
+    if (f.nameTo && !codes.some((c) => compareWeldCodes(c, f.nameTo!) <= 0)) return false;
     if (f.dateFrom && (!r.ngay_thuc_hien || r.ngay_thuc_hien < f.dateFrom)) return false;
     if (f.dateTo && (!r.ngay_thuc_hien || r.ngay_thuc_hien > f.dateTo)) return false;
     if (byKm) {
@@ -94,7 +99,7 @@ export function filterRfiCandidates(rows: RfiCandidate[], f: RfiCandidateFilter)
     return true;
   });
   // Mối hàn gần nhất lên đầu: ngày hàn mới nhất trước (không có ngày xuống cuối), cùng ngày thì mã lớn hơn trước.
-  out.sort((a, b) => (b.ngay_thuc_hien ?? "").localeCompare(a.ngay_thuc_hien ?? "") || compareWeldCodes(b.ma_lich_su, a.ma_lich_su));
+  out.sort((a, b) => (b.ngay_thuc_hien ?? "").localeCompare(a.ngay_thuc_hien ?? "") || compareWeldCodes(codesOf(b)[0], codesOf(a)[0]));
   return { rows: out, missingChainage };
 }
 
