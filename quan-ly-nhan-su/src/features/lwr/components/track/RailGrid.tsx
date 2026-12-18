@@ -1,5 +1,6 @@
 "use client";
 
+import { pointMean, type TemperaturePoint } from "../../lib/temperature-points";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Image as ImageIcon, Plus, X } from "lucide-react";
 import type { StructureSymbol } from "@lwr/types/structure";
@@ -119,7 +120,7 @@ interface RailGridProps {
     rowKey: string,
     from: string,
     to: string,
-    temps?: { leftTemp: number; rightTemp: number; midTemp?: number },
+    temps?: { leftTemp: number; rightTemp: number; midTemp?: number; temperaturePoints?: TemperaturePoint[] },
   ) => boolean | void;
   onRemove?: (cellId: string) => void;
   appendError?: string | null;
@@ -133,9 +134,7 @@ type AppendDraft = {
   rowKey: string;
   from: string;
   to: string;
-  leftTemp: string;
-  midTemp: string;
-  rightTemp: string;
+  points: TemperaturePoint[];
 };
 
 export const RailGrid = memo(function RailGrid({
@@ -198,16 +197,8 @@ export const RailGrid = memo(function RailGrid({
     appendStart !== null && appendEnd !== null && appendEnd > appendStart
       ? appendEnd - appendStart
       : null;
-  const appendLeft = appendDraft ? Number(appendDraft.leftTemp.trim().replace(",", ".")) : NaN;
-  const appendRight = appendDraft ? Number(appendDraft.rightTemp.trim().replace(",", ".")) : NaN;
-  // Điểm giữa để trống = chưa đo (T khóa = trung bình 2 điểm); nhập sai = không hợp lệ.
-  const appendMidText = appendDraft?.midTemp.trim() ?? "";
-  const appendMid = appendMidText ? Number(appendMidText.replace(",", ".")) : undefined;
-  const appendMidValid = appendMid === undefined || Number.isFinite(appendMid);
-  const appendLockTemp =
-    Number.isFinite(appendLeft) && Number.isFinite(appendRight) && appendMidValid
-      ? Math.round(lockTempFromSides(appendLeft, appendRight, appendMid) * 10) / 10
-      : null;
+  const appendLockTemp = pointMean(appendDraft?.points);
+  const readings = appendDraft?.points.flatMap(p => p.temperature === null ? [] : [p.temperature]) ?? [];
   useEffect(() => {
     const dialog = dialogRef.current;
     if (appendOpen) dialog?.showModal();
@@ -546,9 +537,7 @@ export const RailGrid = memo(function RailGrid({
                       rowKey: key,
                       from: formatChainage(start),
                       to: formatChainage(start + RAIL_SEGMENT_LENGTH_METRES),
-                      leftTemp: String(DEFAULT_NEW_RAIL_TEMPERATURE),
-                      midTemp: "",
-                      rightTemp: String(DEFAULT_NEW_RAIL_TEMPERATURE),
+                      points: [{ temperature: DEFAULT_NEW_RAIL_TEMPERATURE, note: "" }],
                     });
                   }}
                   aria-label={`Thêm đoạn ray trên ${row.line} (cả trái và phải)`}
@@ -589,11 +578,9 @@ export const RailGrid = memo(function RailGrid({
       {appendDraft && <form onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(true);
-        if (!Number.isFinite(appendLeft) || !Number.isFinite(appendRight) || !appendMidValid) return;
+        if (appendLockTemp === undefined) return;
         if (onAppend?.(appendDraft.rowKey, appendDraft.from, appendDraft.to, {
-          leftTemp: Math.round(appendLeft * 10) / 10,
-          rightTemp: Math.round(appendRight * 10) / 10,
-          ...(appendMid !== undefined ? { midTemp: Math.round(appendMid * 10) / 10 } : {}),
+          leftTemp: readings[0], rightTemp: readings[readings.length - 1], temperaturePoints: appendDraft.points,
         }) !== false) setAppendDraft(null);
       }}>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -631,51 +618,24 @@ export const RailGrid = memo(function RailGrid({
             ));
           })()}
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-3">
-          <label className="block text-sm font-medium">
-            Nhiệt độ bên trái (°C)
-            <input
-              required
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.leftTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, leftTemp: event.target.value }); }}
-              aria-label="Nhiệt độ bên trái"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Nhiệt độ ở giữa (°C)
-            <input
-              placeholder="chưa đo"
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.midTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, midTemp: event.target.value }); }}
-              aria-label="Nhiệt độ ở giữa"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Nhiệt độ bên phải (°C)
-            <input
-              required
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.rightTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, rightTemp: event.target.value }); }}
-              aria-label="Nhiệt độ bên phải"
-            />
-          </label>
-        </div>
-        <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          T khóa đường:{" "}
-          <span className="font-semibold">
-            {appendLockTemp !== null ? `${appendLockTemp.toFixed(1)} °C` : "—"}
-          </span>
-          <span className="ml-1 text-xs font-medium">{appendMid !== undefined ? "(T trái + T giữa + T phải) / 3" : "(T trái + T phải) / 2 — nhập T giữa để tính / 3"}</span>
-        </p>
+        <label className="mt-3 block">Chọn số điểm đo nhiệt độ ray
+          <input className="ml-2 w-20 rounded border p-1" type="number" required min="1" defaultValue={appendDraft.points.length}
+            onBlur={e => {
+              const count = e.target.valueAsNumber;
+              if (Number.isSafeInteger(count) && count > 0)
+                setAppendDraft({ ...appendDraft, points: Array.from({ length: count }, (_, i) => appendDraft.points[i] ?? { temperature: null, note: "" }) });
+            }} />
+        </label>
+        {appendDraft.points.map((p, i) => <div className="mt-2 grid grid-cols-2 gap-2" key={i}>
+          <label>Điểm {i + 1} (°C)<input className="w-full rounded border p-2" type="number" step="any" defaultValue={p.temperature ?? ""}
+            onChange={e => setAppendDraft({ ...appendDraft, points: appendDraft.points.map((v, j) => j === i ? { ...v, temperature: Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null } : v) })} /></label>
+          <label>Ghi chú<input className="w-full rounded border p-2" value={p.note}
+            onChange={e => setAppendDraft({ ...appendDraft, points: appendDraft.points.map((v, j) => j === i ? { ...v, note: e.target.value } : v) })} /></label>
+        </div>)}
+        <p>Nhiệt độ trung bình: {appendLockTemp?.toFixed(1) ?? "—"} °C</p>
         <p className="mt-2 text-xs text-slate-500">Ví dụ: 12+000 đến 12+250. Lý trình cuối phải lớn hơn lý trình đầu.</p>
-        {submitted && (!Number.isFinite(appendLeft) || !Number.isFinite(appendRight) || !appendMidValid) && (
-          <p role="alert" className="mt-3 text-sm text-red-700">Nhập nhiệt độ ray trái/giữa/phải là số (điểm giữa có thể để trống).</p>
+        {submitted && appendLockTemp === undefined && (
+          <p role="alert" className="mt-3 text-sm text-red-700">Nhập nhiệt độ cho ít nhất một điểm đo.</p>
         )}
         {submitted && appendError && <p role="alert" className="mt-3 text-sm text-red-700">{appendError}</p>}
         <div className="mt-5 flex justify-end gap-2">

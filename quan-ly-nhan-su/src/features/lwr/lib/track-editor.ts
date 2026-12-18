@@ -1,3 +1,4 @@
+import { pointMean, validPoints } from "./temperature-points";
 import { RAIL_ROWS } from "./track-data";
 import {
   DEFAULT_STRESS_INPUT,
@@ -538,16 +539,17 @@ export function extendRailRows(rows: RailRow[], count: number, line?: string): R
 }
 
 export type PlaceShortRailTemps = {
+  temperaturePoints?: RailCell["temperaturePoints"];
   leftTemp?: number;
   midTemp?: number;
   rightTemp?: number;
 };
 
-function shortRailTemps(temps?: PlaceShortRailTemps): Pick<RailCell, "temp" | "leftTemp" | "rightTemp" | "midTemp"> {
+function shortRailTemps(temps?: PlaceShortRailTemps): Pick<RailCell, "temp" | "leftTemp" | "rightTemp" | "midTemp" | "temperaturePoints"> {
   const left = Number.isFinite(temps?.leftTemp) ? (temps!.leftTemp as number) : DEFAULT_NEW_RAIL_TEMPERATURE;
   const right = Number.isFinite(temps?.rightTemp) ? (temps!.rightTemp as number) : DEFAULT_NEW_RAIL_TEMPERATURE;
   const mid = Number.isFinite(temps?.midTemp) ? (temps!.midTemp as number) : undefined;
-  return { leftTemp: left, rightTemp: right, ...(mid !== undefined ? { midTemp: mid } : {}), temp: lockTempFromSides(left, right, mid) };
+  return { temperaturePoints: temps?.temperaturePoints, leftTemp: left, rightTemp: right, ...(mid !== undefined ? { midTemp: mid } : {}), temp: pointMean(temps?.temperaturePoints) ?? lockTempFromSides(left, right, mid) };
 }
 
 /** Place a short rail at an exact chainage span. Width on the map follows metres. */
@@ -741,6 +743,7 @@ export type RailCellPatch = {
   temp?: number;
   leftTemp?: number;
   /** Nhiệt độ ray ở giữa; null để bỏ điểm đo giữa (quay về trung bình 2 điểm). */
+  temperaturePoints?: import("../lib/temperature-points").TemperaturePoint[];
   midTemp?: number | null;
   rightTemp?: number;
   released?: boolean;
@@ -797,7 +800,9 @@ export function lockTempFromSides(leftTemp: number, rightTemp: number, midTemp?:
 }
 
 /** T khóa dùng tô màu / nhãn: ưu tiên trung bình hai bên nếu đã nhập. */
-export function railCellLockTemp(cell: Pick<RailCell, "temp" | "leftTemp" | "rightTemp" | "midTemp">): number {
+export function railCellLockTemp(cell: Pick<RailCell, "temp" | "leftTemp" | "rightTemp" | "midTemp" | "temperaturePoints">): number {
+  const mean = pointMean(cell.temperaturePoints);
+  if (mean !== undefined) return mean;
   if (Number.isFinite(cell.leftTemp) && Number.isFinite(cell.rightTemp)) {
     return lockTempFromSides(cell.leftTemp as number, cell.rightTemp as number, Number.isFinite(cell.midTemp) ? cell.midTemp : undefined);
   }
@@ -837,6 +842,9 @@ export function updateRailCell(rows: RailRow[], cellId: string, patch: RailCellP
       cell.rightTemp = patch.temp;
     }
   }
+  if (patch.temperaturePoints) cell.temperaturePoints = patch.temperaturePoints;
+  const measuredMean = pointMean(cell.temperaturePoints);
+  if (measuredMean !== undefined) cell.temp = measuredMean;
   if (patch.released !== undefined) {
     if (patch.released) cell.released = true;
     else delete cell.released;
@@ -862,7 +870,7 @@ export function updateRailCell(rows: RailRow[], cellId: string, patch: RailCellP
 
   const hasGeometry = patch.from !== undefined || patch.to !== undefined || patch.lengthMetres !== undefined;
   if (!hasGeometry) {
-    if (patch.temp === undefined && !hasSideTemps && patch.released === undefined && patch.report === undefined && patch.stress === undefined && patch.lengthAdjust === undefined) {
+    if (patch.temperaturePoints === undefined && patch.temp === undefined && !hasSideTemps && patch.released === undefined && patch.report === undefined && patch.stress === undefined && patch.lengthAdjust === undefined) {
       throw new RangeError("Không có thông số để cập nhật.");
     }
     return next;
@@ -953,17 +961,18 @@ export function patchTrackCell(layout: TrackLayout, cellId: string, patch: RailC
     const rightLength = Math.min(item.params.rightLength, length);
     const nextParams = { ...item.params, leftLength: length - rightLength, rightLength };
     const tempChanged =
-      patch.temp !== undefined
+      patch.temperaturePoints !== undefined || patch.temp !== undefined
       || patch.leftTemp !== undefined
       || patch.midTemp !== undefined
       || patch.rightTemp !== undefined;
     if (tempChanged && span.startCell.id === cellId) {
+      nextParams.temperaturePoints = span.startCell.temperaturePoints;
       if (Number.isFinite(span.startCell.leftTemp)) nextParams.leftTemp = span.startCell.leftTemp as number;
       if (Number.isFinite(span.startCell.rightTemp)) nextParams.rightTemp = span.startCell.rightTemp as number;
       if (Number.isFinite(span.startCell.midTemp)) nextParams.midTemp = span.startCell.midTemp as number; else delete nextParams.midTemp;
     }
     if (
-      nextParams.leftLength === item.params.leftLength
+      nextParams.temperaturePoints === item.params.temperaturePoints && nextParams.leftLength === item.params.leftLength
       && nextParams.neutralTemp === item.params.neutralTemp
       && nextParams.leftTemp === item.params.leftTemp
       && nextParams.rightTemp === item.params.rightTemp
@@ -1027,6 +1036,7 @@ export function validateStressParams(value: unknown): StressInput | null {
     if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
     params[key] = raw;
   }
+  if (validPoints(value.temperaturePoints)) params.temperaturePoints = value.temperaturePoints;
   if (value.midTemp !== undefined) {
     if (typeof value.midTemp !== "number" || !Number.isFinite(value.midTemp)) return null;
     params.midTemp = value.midTemp;
@@ -1108,7 +1118,8 @@ export function validateTrackLayout(value: unknown): TrackLayout | null {
         id: rawCell.id,
         from: rawCell.from,
         to: rawCell.to,
-        temp: lockTemp,
+        ...(validPoints(rawCell.temperaturePoints) ? { temperaturePoints: rawCell.temperaturePoints } : {}),
+        temp: validPoints(rawCell.temperaturePoints) ? pointMean(rawCell.temperaturePoints) ?? lockTemp : lockTemp,
         ...(leftTemp !== undefined ? { leftTemp } : {}),
         ...(rightTemp !== undefined ? { rightTemp } : {}),
         ...(midTemp !== undefined ? { midTemp } : {}),

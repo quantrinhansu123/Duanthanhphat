@@ -349,6 +349,7 @@ export function StressReleaseCalculator({
                       setSaveNotice(typeof saved === "object" ? saved.message : ok ? `Đã ghi giờ ${label.toLowerCase()} và lưu vào đoạn LWR.` : "Đã ghi giờ nhưng chưa lưu được vào đoạn LWR — bấm Lưu thông số để xem lý do.");
                     }
                   }}
+                  disabled={Boolean(value)}
                   className="w-full rounded bg-amber-500 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-600"
                 >
                   {label}
@@ -360,15 +361,16 @@ export function StressReleaseCalculator({
                       {duration ? <p className="mt-0.5 text-[10px] font-semibold text-amber-800">Thời lượng: {duration}</p> : null}
                       <button type="button" onClick={() => {
                         set("");
+                        if (label === "Bắt đầu") setEndTime("");
                         // Xóa giờ cũng lưu luôn vào đoạn LWR, để bảng tính in không còn giờ đã gỡ.
                         if (onSave) {
-                          const saved = onSave({ ...input, ...(label === "Bắt đầu" ? { startTime: "" } : { endTime: "" }) });
+                          const saved = onSave({ ...input, ...(label === "Bắt đầu" ? { startTime: "", endTime: "" } : { endTime: "" }) });
                           const ok = saved === undefined || saved === true || (typeof saved === "object" && saved.ok);
                           setSaveOk(ok);
                           setSaveNotice(typeof saved === "object" ? saved.message : ok ? `Đã xóa giờ ${label.toLowerCase()} và lưu vào đoạn LWR.` : "Đã xóa giờ nhưng chưa lưu được — bấm Lưu thông số để xem lý do.");
                         }
                       }} className="mt-0.5 text-[11px] underline">
-                        Xóa
+                        Hủy
                       </button>
                     </>
                   ) : (

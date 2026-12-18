@@ -1,5 +1,6 @@
 "use client";
 
+import { pointMean } from "../../lib/temperature-points";
 import type { RailCell } from "@lwr/types/track";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import PrintFrame from "@/components/PrintFrame";
@@ -86,7 +87,7 @@ function lwrPrintSummary(params: StressInput): LwrPrintSummary {
   } catch {
     const temp = Number.isFinite(params.airTemp) ? params.airTemp : Number.NaN;
     const avgFallback = Number.isFinite(params.leftTemp) && Number.isFinite(params.rightTemp)
-      ? (Number.isFinite(params.midTemp) ? (params.leftTemp + (params.midTemp as number) + params.rightTemp) / 3 : (params.leftTemp + params.rightTemp) / 2)
+      ? pointMean(params.temperaturePoints) ?? (Number.isFinite(params.midTemp) ? (params.leftTemp + (params.midTemp as number) + params.rightTemp) / 3 : (params.leftTemp + params.rightTemp) / 2)
       : temp;
     const tensor = Number.isFinite(avgFallback) ? avgFallback < 30 : false;
     return {
@@ -329,6 +330,7 @@ function lwrRowsFor(sliced: TrackLayout, onlyCellIds?: string[]): LwrPrintRow[] 
       rightLength: 0,
       leftTemp,
       rightTemp,
+      temperaturePoints: cell.temperaturePoints,
       ...(Number.isFinite(cell.midTemp) ? { midTemp: cell.midTemp } : {}),
       startChainage: cell.from,
       endChainage: cell.to,

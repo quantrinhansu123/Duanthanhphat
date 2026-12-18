@@ -1164,6 +1164,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                       ...defaultLongRailParams(placed.rows, draftSpan),
                       startChainage: placedCell.from,
                       endChainage: placedCell.to,
+                      temperaturePoints: placedCell.temperaturePoints,
                       leftTemp: placedCell.leftTemp ?? placedCell.temp,
                       rightTemp: placedCell.rightTemp ?? placedCell.temp,
                       ...(Number.isFinite(placedCell.midTemp) ? { midTemp: placedCell.midTemp } : {}),

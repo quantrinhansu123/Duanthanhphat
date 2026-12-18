@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
+import { pointMean, type TemperaturePoint } from "../../lib/temperature-points";
 import { detailForCell } from "@lwr/lib/track-data";
 import { DEFAULT_STRESS_INPUT, reportEndMovement, type StressInput } from "@lwr/lib/stress-release";
 import {
   displayRailCode,
-  lockTempFromSides,
+
   parseChainage,
   railCellLengthMetres,
   railCellSpanMetres,
@@ -109,9 +110,6 @@ export function RailDetailPanel({
   const [toDraft, setToDraft] = useState(cell.to);
   const span = railCellSpanMetres(cell) ?? 0;
   const [adjustDraft, setAdjustDraft] = useState(String(cell.lengthAdjust ?? 0));
-  const [leftTempDraft, setLeftTempDraft] = useState(sideTempOf(cell, "left").toFixed(1));
-  const [midTempDraft, setMidTempDraft] = useState(cell.midTemp === undefined ? "" : cell.midTemp.toFixed(1));
-  const [rightTempDraft, setRightTempDraft] = useState(sideTempOf(cell, "right").toFixed(1));
   const [fieldError, setFieldError] = useState<string | null>(null);
   // Hai tab: «Giải tỏa» (nhập nhiệt độ, lý trình, tính toán) và «Báo cáo» (bảng chuyển vị điểm M / E).
   const [view, setView] = useState<"giai-toa" | "bao-cao">("giai-toa");
@@ -135,9 +133,6 @@ export function RailDetailPanel({
     setFromDraft(cell.from);
     setToDraft(cell.to);
     setAdjustDraft(String(cell.lengthAdjust ?? 0));
-    setLeftTempDraft(sideTempOf(cell, "left").toFixed(1));
-    setMidTempDraft(cell.midTemp === undefined ? "" : cell.midTemp.toFixed(1));
-    setRightTempDraft(sideTempOf(cell, "right").toFixed(1));
     setFieldError(null);
   }, [cell.id, cell.from, cell.to, cell.temp, cell.leftTemp, cell.midTemp, cell.rightTemp, cell.lengthAdjust]);
 
@@ -147,9 +142,6 @@ export function RailDetailPanel({
       setFromDraft(cell.from);
       setToDraft(cell.to);
       setAdjustDraft(String(cell.lengthAdjust ?? 0));
-      setLeftTempDraft(sideTempOf(cell, "left").toFixed(1));
-      setMidTempDraft(cell.midTemp === undefined ? "" : cell.midTemp.toFixed(1));
-      setRightTempDraft(sideTempOf(cell, "right").toFixed(1));
       return false;
     }
     setFieldError(null);
@@ -192,52 +184,15 @@ export function RailDetailPanel({
     apply({ lengthAdjust: next });
   }
 
-  /** Làm tròn 1 số sau dấu phẩy (30.4). */
-  const round1 = (n: number) => Math.round(n * 10) / 10;
-  const fmt1 = (n: number) => (Number.isFinite(n) ? round1(n).toFixed(1) : "");
-  function parseSideTemp(draft: string, _fallback?: number) {
-    const next = Number(draft.trim().replace(",", "."));
-    if (!draft.trim() || !Number.isFinite(next)) return null;
-    return round1(next);
+  const points = cell.temperaturePoints ?? [
+    { temperature: sideTempOf(cell, "left"), note: "Trái" },
+    ...(cell.midTemp === undefined ? [] : [{ temperature: cell.midTemp, note: "Giữa" }]),
+    { temperature: sideTempOf(cell, "right"), note: "Phải" },
+  ];
+  function savePoints(next: TemperaturePoint[]) {
+    const readings = next.flatMap(p => p.temperature === null ? [] : [p.temperature]);
+    apply({ temperaturePoints: next, leftTemp: readings[0], rightTemp: readings.at(-1), midTemp: null });
   }
-  /** Điểm giữa: để trống = chưa đo (undefined); nhập sai = null. */
-  function parseMidTemp(draft: string): number | undefined | null {
-    if (!draft.trim()) return undefined;
-    return parseSideTemp(draft);
-  }
-
-  function resetTempDrafts() {
-    setLeftTempDraft(fmt1(sideTempOf(cell, "left")));
-    setMidTempDraft(cell.midTemp === undefined ? "" : fmt1(cell.midTemp));
-    setRightTempDraft(fmt1(sideTempOf(cell, "right")));
-  }
-
-  function commitTemps() {
-    const left = parseSideTemp(leftTempDraft);
-    const right = parseSideTemp(rightTempDraft);
-    const mid = parseMidTemp(midTempDraft);
-    if (left === null || right === null || mid === null) {
-      setFieldError("Nhiệt độ ray trái/giữa/phải phải là số (để trống điểm giữa nếu chưa đo).");
-      resetTempDrafts();
-      return;
-    }
-    if (left === sideTempOf(cell, "left") && right === sideTempOf(cell, "right") && mid === cell.midTemp) {
-      setLeftTempDraft(fmt1(left));
-      setMidTempDraft(mid === undefined ? "" : fmt1(mid));
-      setRightTempDraft(fmt1(right));
-      return;
-    }
-    apply({ leftTemp: left, rightTemp: right, midTemp: mid ?? null });
-  }
-
-  const draftLockTemp = (() => {
-    const left = parseSideTemp(leftTempDraft);
-    const right = parseSideTemp(rightTempDraft);
-    const mid = parseMidTemp(midTempDraft);
-    if (left === null || right === null || mid === null) return lockTemp;
-    return lockTempFromSides(left, right, mid);
-  })();
-  const hasMid = parseMidTemp(midTempDraft) !== undefined;
 
   return (
     <aside aria-labelledby="rail-detail-title" className="flex h-[calc(100dvh-100px)] min-h-[400px] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-900 xl:sticky xl:top-0">
@@ -286,62 +241,35 @@ export function RailDetailPanel({
           <StressReleaseCalculator
             compact
             headSlot={(
-          <div className="grid grid-cols-3 gap-3 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm">
-            <label className="block min-w-0">
-              <span className="font-semibold text-amber-900">Nhiệt độ bên trái (°C)</span>
-              <span className="flex items-center gap-1">
-                <input
-                  className={`${inputClass} border-amber-400 bg-white`}
-                  inputMode="decimal"
-                  value={leftTempDraft}
-                  aria-label="Nhiệt độ bên trái"
-                  placeholder=""
-                  onChange={(event) => setLeftTempDraft(event.target.value)}
-                  onBlur={commitTemps}
-                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitTemps(); } }}
-                />
-                <span className="mt-1 shrink-0 font-semibold text-slate-500">°C</span>
-              </span>
-            </label>
-            <label className="block min-w-0">
-              <span className="font-semibold text-amber-900">Nhiệt độ ở giữa (°C)</span>
-              <span className="flex items-center gap-1">
-                <input
-                  className={`${inputClass} border-amber-400 bg-white`}
-                  inputMode="decimal"
-                  value={midTempDraft}
-                  aria-label="Nhiệt độ ở giữa"
-                  placeholder="chưa đo"
-                  onChange={(event) => setMidTempDraft(event.target.value)}
-                  onBlur={commitTemps}
-                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitTemps(); } }}
-                />
-                <span className="mt-1 shrink-0 font-semibold text-slate-500">°C</span>
-              </span>
-            </label>
-            <label className="block min-w-0">
-              <span className="font-semibold text-amber-900">Nhiệt độ bên phải (°C)</span>
-              <span className="flex items-center gap-1">
-                <input
-                  className={`${inputClass} border-amber-400 bg-white`}
-                  inputMode="decimal"
-                  value={rightTempDraft}
-                  aria-label="Nhiệt độ bên phải"
-                  placeholder=""
-                  onChange={(event) => setRightTempDraft(event.target.value)}
-                  onBlur={commitTemps}
-                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitTemps(); } }}
-                />
-                <span className="mt-1 shrink-0 font-semibold text-slate-500">°C</span>
-              </span>
-            </label>
-            <div className="col-span-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
-              <p className="text-xs font-semibold text-emerald-900">Nhiệt độ khóa đường (tính tự động)</p>
-              <p className="mt-1 font-bold text-emerald-800">
-                {fmt1(draftLockTemp)} °C
-                <span className="ml-2 text-xs font-medium text-emerald-700">{hasMid ? "= (T trái + T giữa + T phải) / 3" : "= (T trái + T phải) / 2 — nhập T giữa để tính / 3"}</span>
-              </p>
-            </div>
+            <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+              <label>Chọn số điểm đo nhiệt độ ray
+                <input key={cell.id + ":" + points.length} className={inputClass} type="number" min="1" defaultValue={points.length}
+                  onBlur={e => {
+                    const count = e.currentTarget.valueAsNumber;
+                    if (!Number.isSafeInteger(count) || count < 1 || count === points.length) {
+                      e.currentTarget.value = String(points.length);
+                      return;
+                    }
+                    savePoints(Array.from({ length: count }, (_, i) => points[i] ?? { temperature: null, note: "" }));
+                  }} />
+              </label>
+              {points.map((point, i) => (
+                <div key={cell.id + ":" + i} className="grid grid-cols-2 gap-2">
+                  <label>Điểm {i + 1} (°C)
+                    <input key={String(point.temperature)} className={inputClass} type="number" step="any" defaultValue={point.temperature ?? ""}
+                      onBlur={e => {
+                        if (e.target.validity.badInput) return;
+                        const temperature = e.target.value === "" ? null : e.target.valueAsNumber;
+                        if (temperature !== point.temperature) savePoints(points.map((p, j) => j === i ? { ...p, temperature } : p));
+                      }} />
+                  </label>
+                  <label>Ghi chú
+                    <input className={inputClass} defaultValue={point.note} placeholder="Ví dụ: Đầu, 3/4, Hầm"
+                      onBlur={e => { if (point.note !== e.target.value) savePoints(points.map((p, j) => j === i ? { ...p, note: e.target.value } : p)); }} />
+                  </label>
+                </div>
+              ))}
+              <p>Nhiệt độ trung bình: {pointMean(points)?.toFixed(1) ?? "Chưa đo"} °C</p>
             </div>
             )}
             tailSlot={(
@@ -423,6 +351,7 @@ export function RailDetailPanel({
               lengthAdjust: cell.lengthAdjust ?? 0,
               leftTemp: sideTempOf(cell, "left"),
               rightTemp: sideTempOf(cell, "right"),
+              temperaturePoints: cell.temperaturePoints,
               midTemp: cell.midTemp,
             }}
             onSave={onSaveParams}
@@ -435,7 +364,7 @@ export function RailDetailPanel({
           </>)}
           {view === "bao-cao" && (() => {
             // Nhiệt độ khóa = (T ray trái + T ray phải) / 2 lấy từ tab Giải tỏa; nhiệt độ đo nhập tại thời điểm đo M / E.
-            const lock = draftLockTemp;
+            const lock = lockTemp;
             const measuredNumber = Number(report.temp.trim().replace(",", "."));
             const diff = report.temp.trim() && Number.isFinite(measuredNumber) ? Math.round((measuredNumber - lock) * 1000) / 1000 : "—";
             const params = calculatorInput?.cellId === cell.id ? calculatorInput.input : savedParams;
@@ -475,7 +404,7 @@ export function RailDetailPanel({
                     </label>
                     {autoBox("Chênh nhiệt độ", diff, "°C")}
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">Khóa = (T ray trái + T ray phải) / 2 từ tab Giải tỏa; đo = nhiệt độ ray lúc đo điểm M / E (bạn nhập); chênh = đo − khóa.</p>
+                  <p className="mt-1 text-xs text-slate-500">Khóa = nhiệt độ trung bình các điểm đo từ tab Giải tỏa; đo = nhiệt độ ray lúc đo điểm M / E (bạn nhập); chênh = đo − khóa.</p>
                 </div>
 
                 <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3">

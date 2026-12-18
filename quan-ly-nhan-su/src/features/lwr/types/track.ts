@@ -42,6 +42,7 @@ export interface RailCell {
   /** Nhiệt độ ray phải đo tại hiện trường trước giải toả. */
   rightTemp?: number;
   /** Nhiệt độ ray ở giữa (điểm đo thứ 3, tuỳ chọn); có thì T khóa = (trái + giữa + phải) / 3. */
+  temperaturePoints?: import("../lib/temperature-points").TemperaturePoint[];
   midTemp?: number;
   /**
    * Lượng điều chỉnh chiều dài (m, +/−) so với chênh lý trình.

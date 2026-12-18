@@ -1,3 +1,4 @@
+import { pointMean } from "./temperature-points";
 /** Reproduction of “Bảng tính mẫu 60R2”; units: m, kN, °C, mm. */
 import type { BufferDeformations } from "./buffer-gap";
 
@@ -41,6 +42,7 @@ export interface StressInput {
   leftTemp: number;
   rightTemp: number;
   /** Điểm đo giữa (tuỳ chọn): có thì nhiệt độ trung bình = (trái + giữa + phải) / 3. */
+  temperaturePoints?: import("../lib/temperature-points").TemperaturePoint[];
   midTemp?: number;
   maxTemp: number;
   minTemp: number;
@@ -218,7 +220,7 @@ export function calculateStressRelease(input: StressInput) {
   const i = input;
   const length = i.leftLength + i.rightLength;
   // Chỉ đo nhiệt độ đầu trái và đầu phải; không có điểm đo riêng ở vị trí kéo.
-  const averageTemp = Number.isFinite(i.midTemp) ? (i.leftTemp + (i.midTemp as number) + i.rightTemp) / 3 : (i.leftTemp + i.rightTemp) / 2;
+  const averageTemp = pointMean(i.temperaturePoints) ?? (Number.isFinite(i.midTemp) ? (i.leftTemp + (i.midTemp as number) + i.rightTemp) / 3 : (i.leftTemp + i.rightTemp) / 2);
   const deltaTemp = i.neutralTemp - averageTemp;
   const ea = i.area * i.modulus;
   const forceRaw = excelRound(ea * i.alpha * deltaTemp, 2);
