@@ -511,11 +511,16 @@ function normalizeUltrasoundTitle(text: string | undefined) {
 }
 
 function refreshRfiWeldList(text: string, codes: string) {
-  if (!codes) return text;
-  return text.replace(
+  if (!codes) return undefined;
+  let foundWeldList = false;
+  const refreshedText = text.replace(
     /(^[ \t]*(?:-[ \t]*)?Nghiệm thu (?:kích thước hình học, trực quan )?mối hàn[ \t]+)((?:[\w]+-)*(?:FBW|ATW)\s*-?\s*\d[\d\s-]*\d(?:\s*,\s*(?:[\w]+-)*(?:FBW|ATW)\s*-?\s*\d[\d\s-]*\d)*)/gim,
-    (_, heading: string) => heading + codes,
+    (_, heading: string) => {
+      foundWeldList = true;
+      return heading + codes;
+    },
   );
+  return foundWeldList ? refreshedText : undefined;
 }
 /** Nội dung mục 1 phải khớp loại phiếu: SA không được mang chữ hình học; HH không được mang chữ siêu âm. */
 function doiTuongFitsScope(text: string | undefined, info: Record<string, unknown>) {
@@ -627,10 +632,9 @@ export function RfiForm({ rfi, welds, projectName, signatures, o = {}, editor, b
   ];
   // Chỉ dùng bản sửa khi khớp loại phiếu (SA không giữ chữ hình học từ phiếu HH).
   const savedText = normalizeUltrasoundTitle(o.doi_tuong);
-  const refreshedText = monitoring ? savedText : refreshRfiWeldList(savedText, codes);
-  const doiTuongSaved = refreshedText === savedText
-    ? replacePrintedSystemWeldCodes(savedText, welds.map((w) => ({ systemCode: w.ma_lich_su, fieldCode: w.ma_hien_truong })))
-    : refreshedText;
+  const refreshedText = monitoring ? undefined : refreshRfiWeldList(savedText, codes);
+  const doiTuongSaved = refreshedText
+    ?? replacePrintedSystemWeldCodes(savedText, welds.map((w) => ({ systemCode: w.ma_lich_su, fieldCode: w.ma_hien_truong })));
   const doiTuong = doiTuongFitsScope(doiTuongSaved, t)
     ? lines(doiTuongSaved).map((x) => x.replace(/^-\s*/, ""))
     : doiTuongAuto;
