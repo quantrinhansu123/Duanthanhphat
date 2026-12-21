@@ -365,17 +365,23 @@ export function TrackSchematic({
         {installNotice ? (
           <p role="status" className="w-full text-sm text-slate-700">{installNotice}</p>
         ) : null}
-        <ul className="w-full space-y-1 text-[11px] text-slate-600">
-          {lineNames.map((line) => (layout.installed?.[line] ?? []).map((range, index) => (
-            <li key={`${line}-${index}`} className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-red-600">{line.replace(/^TUYẾN\s+/i, "")}</span>
-              Km {formatChainage(range.from)} – {formatChainage(range.to)}
-              <button type="button" className="text-blue-700 underline" onClick={() => loadInstalledRange(line, index, true)}>Xem</button>
-              <button type="button" className="text-amber-700 underline" onClick={() => loadInstalledRange(line, index, false)}>Sửa</button>
-              <button type="button" className="text-red-700 underline" onClick={() => { onRemoveInstalled(line, index); if (installEdit?.line === line && installEdit.index === index) clearInstallEditor(); }}>Xóa</button>
-            </li>
-          )))}
-        </ul>
+        <div className="grid w-full grid-cols-2 gap-3">
+          {[...lineNames].sort((a, b) => Number(b === "TUYẾN HẠ") - Number(a === "TUYẾN HẠ")).map((line) => (
+            <div key={line} className="min-w-0">
+              <h3 className="mb-1 text-xs font-semibold text-red-600">{line}</h3>
+              <ul className="space-y-1 text-[11px] text-slate-600">
+                {(layout.installed?.[line] ?? []).map((range, index) => (
+                  <li key={index} className="flex flex-wrap items-center gap-x-2">
+                    <span>Km {formatChainage(range.from)} – {formatChainage(range.to)}</span>
+                    <button type="button" className="text-blue-700 underline" onClick={() => loadInstalledRange(line, index, true)}>Xem</button>
+                    <button type="button" className="text-amber-700 underline" onClick={() => loadInstalledRange(line, index, false)}>Sửa</button>
+                    <button type="button" className="text-red-700 underline" onClick={() => { onRemoveInstalled(line, index); if (installEdit?.line === line && installEdit.index === index) clearInstallEditor(); }}>Xóa</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </form>
       </fieldset>
 
