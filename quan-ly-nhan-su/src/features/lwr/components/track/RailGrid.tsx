@@ -415,17 +415,18 @@ export const RailGrid = memo(function RailGrid({
                   key={`installed-${i}`}
                   data-testid="rail-grid-installed"
                   className="pointer-events-none absolute z-[1] overflow-visible"
-                  style={{ left: box.left, top: 54 }}
+                  style={{ left: box.left, top: 20 }}
                   width={span}
-                  height="4"
+                  height="38"
                   aria-hidden
                 >
                   <title>{`Đã lắp ray: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}`}</title>
+                  <rect width={span} height="32" rx="4" fill="#fecaca" />
                   <line
                     x1="0"
-                    y1="2"
+                    y1="36"
                     x2={span}
-                    y2="2"
+                    y2="36"
                     stroke="#dc2626"
                     strokeWidth="3"
                     strokeLinecap="round"
@@ -437,11 +438,12 @@ export const RailGrid = memo(function RailGrid({
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
-              if (!cell.released && !cell.placed) {
+              const isPlaced = Boolean(cell.released || cell.placed);
+              if (!cover && !isPlaced) {
                 return <button
                   key={cell.id}
                   type="button"
-                  onClick={() => { onSelect(cell.id); onSelectLongRail?.(cover?.rail.id ?? null); }}
+                  onClick={() => { onSelect(cell.id); onSelectLongRail?.(null); }}
                   title={`${cell.id} · ${cell.from} – ${cell.to} · Chưa rải`}
                   aria-label={`${cell.id}: chưa rải thanh ngắn`}
                   className={`absolute top-5 h-8 bg-transparent ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
@@ -470,7 +472,7 @@ export const RailGrid = memo(function RailGrid({
                       <span className={compact ? "block whitespace-nowrap" : "block truncate"}>{label}</span>
                       {done ? <span className={`block ${compact ? "whitespace-nowrap" : "truncate"} text-[9px] font-medium opacity-90`}>{tempC} độ</span> : null}
                     </button>
-                    {chipDeleteButton(cell.id, box, onRemove)}
+                    {isPlaced ? chipDeleteButton(cell.id, box, onRemove) : null}
                   </span>
                 );
               }
