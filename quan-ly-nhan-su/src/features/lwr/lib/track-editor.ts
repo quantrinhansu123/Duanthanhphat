@@ -442,6 +442,20 @@ export function trackExtent(rows: RailRow[]): { startMetres: number; endMetres: 
   };
 }
 
+export function trackDiagramExtent(rows: RailRow[], installed: TrackLayout["installed"]) {
+  const extent = trackExtent(rows);
+  const hasPlannedSpan = extent.endMetres > extent.startMetres;
+  let startMetres = hasPlannedSpan ? extent.startMetres : Infinity;
+  let endMetres = extent.endMetres;
+  for (const line of trackLineNames(rows)) {
+    for (const range of installed?.[line] ?? []) {
+      startMetres = Math.min(startMetres, range.from);
+      endMetres = Math.max(endMetres, range.to);
+    }
+  }
+  return { startMetres: Number.isFinite(startMetres) ? startMetres : 0, endMetres };
+}
+
 /** Phạm vi lý trình của một tuyến (Thượng hoặc Hạ) — hai ray trái/phải cùng tuyến. */
 export function lineTrackExtent(rows: RailRow[], line: string): { startMetres: number; endMetres: number } {
   return trackExtent(rows.filter((row) => row.line === line));

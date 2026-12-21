@@ -7,7 +7,7 @@ import type { StructureSymbol } from "@lwr/types/structure";
 import { latestMachinePositions, type MachineOnTrack } from "@lwr/lib/machine-images";
 import { RAIL_ROWS } from "@lwr/lib/track-data";
 import { jointDisplayMethod, jointsForRow, weldMethodTone } from "@lwr/lib/weld-track-map";
-import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
+import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackDiagramExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
 import type { RailRow } from "@lwr/types/track";
 import type { RailJoint } from "@lwr/types/weld";
 
@@ -243,7 +243,7 @@ export const RailGrid = memo(function RailGrid({
           return;
         }
 
-        const extentNow = trackExtent(rows);
+        const extentNow = trackDiagramExtent(rows, installed);
         const focus =
           filteredMachineMarkers.find(
             (item) => item.metres >= extentNow.startMetres && item.metres <= extentNow.endMetres,
@@ -264,7 +264,7 @@ export const RailGrid = memo(function RailGrid({
     };
   }, [showMachineImages, filteredMachineMarkers, rows]);
 
-  const extent = trackExtent(rows);
+  const extent = trackDiagramExtent(rows, installed);
   const planned = Math.max(0, (extent.endMetres - extent.startMetres) * TRACK_PIXELS_PER_METRE);
   const lineWidth = planned > 0 ? planned : EMPTY_LINE;
   const width = lineWidth + ADD_GUTTER;
@@ -390,7 +390,7 @@ export const RailGrid = memo(function RailGrid({
             <svg
               data-testid="rail-grid-line"
               className="pointer-events-none absolute z-0 overflow-visible"
-              style={{ left: groupLineBox.left, top: 34 }}
+              style={{ left: groupLineBox.left, top: 55 }}
               width={groupLineBox.width}
               height="2"
               aria-hidden
@@ -415,7 +415,7 @@ export const RailGrid = memo(function RailGrid({
                   key={`installed-${i}`}
                   data-testid="rail-grid-installed"
                   className="pointer-events-none absolute z-[1] overflow-visible"
-                  style={{ left: box.left, top: 32 }}
+                  style={{ left: box.left, top: 54 }}
                   width={span}
                   height="4"
                   aria-hidden

@@ -91,6 +91,7 @@ export function TrackSchematic({
   const [installEdit, setInstallEdit] = useState<{ line: string; index: number } | null>(null);
   const [installViewOnly, setInstallViewOnly] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [installNotice, setInstallNotice] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const clearInstallEditor = useCallback(() => {
@@ -110,7 +111,7 @@ export function TrackSchematic({
     setInstallTo(formatChainage(range.to));
     setInstallEdit(viewOnly ? null : { line, index });
     setInstallViewOnly(viewOnly);
-    setNotice(
+    setInstallNotice(
       viewOnly
         ? `Đang xem đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}.`
         : `Đang sửa đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}. Đổi lý trình rồi bấm Lưu thay đổi.`,
@@ -302,19 +303,31 @@ export function TrackSchematic({
       <form
         className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border bg-white p-4"
         aria-label="Cập nhật lắp đặt ray"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           if (installViewOnly) return;
+          const start = parseChainage(installFrom);
+          const end = parseChainage(installTo);
+          if (!installTo.trim()) {
+            setInstallNotice("Vui lòng nhập lý trình cuối, ví dụ Km3+500.");
+            return;
+          }
+          if (!installFrom.trim() || start === null || end === null || end <= start) {
+            setInstallNotice("Nhập lý trình dạng 0+000. Lý trình cuối phải lớn hơn lý trình đầu.");
+            return;
+          }
+          setInstallNotice(null);
           if (installEdit) {
             if (onReplaceInstalled(installEdit.line, installEdit.index, installFrom, installTo)) {
-              setNotice(`Đã sửa đoạn lắp ${installEdit.line.replace(/^TUYẾN\s+/i, "")}: ${installFrom} – ${installTo}.`);
+              setInstallNotice(`Đã sửa đoạn lắp ${installEdit.line.replace(/^TUYẾN\s+/i, "")}: ${installFrom} – ${installTo}.`);
               clearInstallEditor();
             }
             return;
           }
           const lines = installBoth ? lineNames : [installLine];
           if (onInstall(lines, installFrom, installTo)) {
-            setNotice(
+            setInstallNotice(
               `Đã lắp ray ${installFrom} – ${installTo} trên ${lines.map((l) => l.replace(/^TUYẾN\s+/i, "")).join(" + ")} (cả 2 ray trái/phải của tuyến). Lệch Km giữa Thượng/Hạ thì bỏ tick và nhập từng tuyến.`,
             );
           }
@@ -342,15 +355,15 @@ export function TrackSchematic({
         <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình đầu<input className={inputClass} value={installFrom} onChange={(e) => setInstallFrom(e.target.value)} placeholder="Km0+000" disabled={installViewOnly} /></label>
         <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình cuối<input className={inputClass} value={installTo} onChange={(e) => setInstallTo(e.target.value)} placeholder="Km3+500" required disabled={installViewOnly} /></label>
         {!installViewOnly ? (
-          <button disabled={!ready || !hasCells} className="h-10 rounded border bg-red-600 px-3 text-sm text-white disabled:opacity-40">
+          <button type="submit" disabled={!ready} className="h-10 rounded border bg-red-600 px-3 text-sm text-white disabled:opacity-40">
             {installEdit ? "Lưu thay đổi" : "Cập nhật lắp ray"}
           </button>
         ) : null}
         {(installEdit || installViewOnly) ? (
-          <button type="button" onClick={() => { clearInstallEditor(); setNotice(null); }} className="h-10 rounded border px-3 text-sm">Hủy</button>
+          <button type="button" onClick={() => { clearInstallEditor(); setInstallNotice(null); }} className="h-10 rounded border px-3 text-sm">Hủy</button>
         ) : null}
-        {notice && (installEdit || installViewOnly) ? (
-          <p role="status" className="w-full text-sm text-emerald-700">{notice}</p>
+        {installNotice ? (
+          <p role="status" className="w-full text-sm text-slate-700">{installNotice}</p>
         ) : null}
         <ul className="w-full space-y-1 text-[11px] text-slate-600">
           {lineNames.map((line) => (layout.installed?.[line] ?? []).map((range, index) => (

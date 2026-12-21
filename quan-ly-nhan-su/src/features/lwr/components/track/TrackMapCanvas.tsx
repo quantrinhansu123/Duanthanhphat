@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { trackExtent, TRACK_PIXELS_PER_METRE, type TrackLayout } from "@lwr/lib/track-editor";
+import { trackDiagramExtent, TRACK_PIXELS_PER_METRE, type TrackLayout } from "@lwr/lib/track-editor";
 
 export const TrackMapCanvas = memo(function TrackMapCanvas({
   layout,
@@ -19,7 +19,7 @@ export const TrackMapCanvas = memo(function TrackMapCanvas({
   const [canRight, setCanRight] = useState(false);
 
   const columns = Math.max(...layout.rows.map((item) => item.cells.length), 1);
-  const extent = trackExtent(layout.rows);
+  const extent = trackDiagramExtent(layout.rows, layout.installed);
   const plannedWidth = (extent.endMetres - extent.startMetres) * TRACK_PIXELS_PER_METRE;
   const trackWidth = plannedWidth > 0 ? plannedWidth : 240;
 
@@ -53,7 +53,7 @@ export const TrackMapCanvas = memo(function TrackMapCanvas({
       window.removeEventListener("resize", onScroll);
       if (arrowRaf.current) cancelAnimationFrame(arrowRaf.current);
     };
-  }, [updateArrows, columns]);
+  }, [updateArrows, columns, trackWidth]);
 
   function scrollByStep(direction: 1 | -1) {
     scrollRef.current?.scrollBy({
