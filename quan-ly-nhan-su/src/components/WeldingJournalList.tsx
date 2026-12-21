@@ -3450,8 +3450,8 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
                 <th className="p-2.5 font-semibold">Người trực tiếp hàn</th>
                 <th className="p-2.5 font-semibold">Máy</th>
                 <th className="p-2.5 font-semibold">Mã vị trí</th>
-                <th className="p-2.5 font-semibold">Mã hệ thống</th>
                 <th className="p-2.5 font-semibold">Mã hiện trường</th>
+                <th className="p-2.5 font-semibold">Mã hệ thống</th>
                 <th className="p-2.5 font-semibold">Mã trong máy</th>
                 <th className="p-2.5 font-semibold">Dự án</th>
                 <th className="whitespace-nowrap p-2.5 font-semibold">Loại mối hàn</th>
@@ -3483,8 +3483,8 @@ Tạo ${count.toLocaleString("vi-VN")} mối mỗi ngày cho dự án "${project
                     </span>
                   </td>
                   <td className={`p-2.5 font-mono text-xs font-semibold ${w.lispCode === "—" ? "text-slate-400" : "text-slate-800"}`}>{w.lispCode}</td>
-                  <td className="p-2.5 font-mono font-semibold text-[#0047AB]">{w.weldName}</td>
                   <td className={`p-2.5 font-mono text-xs font-semibold ${w.siteCode === "—" ? "text-slate-400" : "text-emerald-800"}`}>{w.siteCode}</td>
+                  <td className="p-2.5 font-mono font-semibold text-[#0047AB]">{w.weldName}</td>
                   <td className="p-2.5 font-mono text-xs font-semibold text-slate-800">{w.machineCode}</td>
                   <td className="p-2.5 max-w-[220px]">
                     <span className="line-clamp-2" title={w.project}>
