@@ -412,7 +412,7 @@ export function countReleasedLwrSegments(rows: RailRow[], longRails: LongRail[])
   return releasedRails + bareReleased;
 }
 
-/** Số thanh ngắn (chip xám) đang nằm trong đoạn LWR, theo từng dải ray — khớp sơ đồ. */
+/** Số thanh ngắn nằm trong đoạn LWR, theo từng dải ray. */
 export function placedShortRailsPerRow(rows: RailRow[], longRails: LongRail[]): number[] {
   return rows.map((row) => {
     const items = longRails
@@ -424,6 +424,25 @@ export function placedShortRailsPerRow(rows: RailRow[], longRails: LongRail[]): 
       return from !== null && to !== null && coveringLongRail(items, from, to) !== undefined;
     }).length;
   });
+}
+
+/** Trên sơ đồ, thanh đã đặt có màu xám cho đến khi được giải toả. */
+export function countUnreleasedPlacedRails(rows: RailRow[], longRails: LongRail[], selectedId?: string | null): number {
+  let count = 0;
+  for (const row of rows) {
+    const items = longRails.flatMap((rail) => {
+      if (rail.rowKey !== railRowKey(row)) return [];
+      const span = visibleLongRailSpan(rows, rail);
+      return span ? [{ rail, span }] : [];
+    });
+    for (const cell of row.cells) {
+      if (!cell.placed || cell.released) continue;
+      const from = parseChainage(cell.from) ?? 0;
+      const to = parseChainage(cell.to) ?? 0;
+      if (!coveringLongRail(items, from, to, selectedId)?.rail.completedAt) count += 1;
+    }
+  }
+  return count;
 }
 
 export function trackExtent(rows: RailRow[]): { startMetres: number; endMetres: number } {

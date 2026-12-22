@@ -14,6 +14,7 @@ import {
   formatChainage,
   getPlacementSpan,
   countReleasedLwrSegments,
+  countUnreleasedPlacedRails,
   placedShortRailsPerRow,
   isLongRailReleased,
   renumberLongRails,
@@ -223,7 +224,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   /** Đếm khớp nút Đạt / chip Giải toả bên dưới (đoạn LWR + thanh Đạt chưa gắn LWR). */
   const releasedLongRailCount = countReleasedLwrSegments(layout.rows, layout.longRails);
   const placedPerRow = placedShortRailsPerRow(layout.rows, layout.longRails);
-  const placedLwrCount = placedPerRow.reduce((a, b) => a + b, 0);
+  const placedLwrCount = countUnreleasedPlacedRails(layout.rows, layout.longRails, selectedLongRailId);
   // Mối hàn cần giải toả = số đoạn − 1 trên mỗi dải ray (16 đoạn / 4 dải → 12).
   const weldsToReleaseCount = placedPerRow.reduce((a, n) => a + Math.max(0, n - 1), 0);
   const sideOpen = detailOpen || Boolean(selectedJoint);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Plus, RefreshCw, Shapes } from "lucide-react";
 import { safeImageUrl } from "@lwr/lib/safe-url";
 import {
@@ -90,6 +90,7 @@ export function TrackSchematic({
   const [installTo, setInstallTo] = useState("");
   const [installEdit, setInstallEdit] = useState<{ line: string; index: number } | null>(null);
   const [installViewOnly, setInstallViewOnly] = useState(false);
+  const schematicRef = useRef<HTMLElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [installNotice, setInstallNotice] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -116,6 +117,15 @@ export function TrackSchematic({
         ? `Đang xem đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}.`
         : `Đang sửa đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}. Đổi lý trình rồi bấm Lưu thay đổi.`,
     );
+    if (viewOnly) {
+      requestAnimationFrame(() => {
+        const markers = schematicRef.current?.querySelectorAll<SVGSVGElement>('[data-testid="rail-grid-installed"]');
+        const marker = Array.from(markers ?? []).find((element) =>
+          element.dataset.installedLine === line && element.dataset.installedIndex === String(index),
+        );
+        marker?.scrollIntoView({ behavior: "smooth", block: "center", inline: "start" });
+      });
+    }
   }, [layout.installed]);
 
   const row = layout.rows.find((item) => railRowKey(item) === rowKey) ?? layout.rows[0];
@@ -236,7 +246,7 @@ export function TrackSchematic({
   }
 
   return (
-    <section className="space-y-3" aria-label="Bố trí công trình trên tuyến">
+    <section ref={schematicRef} className="space-y-3" aria-label="Bố trí công trình trên tuyến">
       <fieldset disabled={readOnly} className="contents">
       <form className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border bg-white p-4" onSubmit={(e) => {
         e.preventDefault();
