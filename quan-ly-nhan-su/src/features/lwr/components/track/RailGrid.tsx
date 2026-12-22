@@ -422,6 +422,7 @@ export const RailGrid = memo(function RailGrid({
                   aria-hidden
                 >
                   <title>{`Đã lắp ray: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}`}</title>
+                  <rect data-installed-highlight width={span} height={32} rx={4} fill="none" stroke="#dc2626" strokeWidth={3} opacity={0} />
                   <line
                     x1="0"
                     y1="36"

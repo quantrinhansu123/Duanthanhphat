@@ -120,10 +120,20 @@ export function TrackSchematic({
     if (viewOnly) {
       requestAnimationFrame(() => {
         const markers = schematicRef.current?.querySelectorAll<SVGSVGElement>('[data-testid="rail-grid-installed"]');
-        const marker = Array.from(markers ?? []).find((element) =>
+        const matches = Array.from(markers ?? []).filter((element) =>
           element.dataset.installedLine === line && element.dataset.installedIndex === String(index),
         );
-        marker?.scrollIntoView({ behavior: "smooth", block: "center", inline: "start" });
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        matches[0]?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "center", inline: "start" });
+        schematicRef.current?.querySelectorAll("[data-installed-highlight]").forEach((outline) => {
+          outline.getAnimations().forEach((animation) => animation.cancel());
+        });
+        for (const marker of matches) {
+          marker.querySelector("[data-installed-highlight]")?.animate(
+            reducedMotion ? [{ opacity: 1 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0.15 }, { opacity: 1 }],
+            { duration: reducedMotion ? 2400 : 600, iterations: reducedMotion ? 1 : 4 },
+          );
+        }
       });
     }
   }, [layout.installed]);
@@ -343,14 +353,7 @@ export function TrackSchematic({
           }
         }}
       >
-        <div className="w-full">
-          <h2 className="font-bold">Cập nhật lắp đặt ray</h2>
-          <p className="text-xs text-slate-500">
-            Nguyên lý: lắp theo <b>tuyến Thượng hoặc Hạ</b> + lý trình — không lắp từng thanh/từng ray đơn lẻ.
-            Chọn tuyến → nhập đầu–cuối → cập nhật; hệ thống áp cả ray trái và phải của tuyến đó.
-            Nét đứt = chưa lắp · nét đỏ = đã lắp, sẵn sàng hàn. Hằng ngày kéo dài bằng cách nhập lý trình cuối mới.
-          </p>
-        </div>
+        <h2 className="w-full font-bold">Cập nhật lắp đặt ray</h2>
         <label className="w-full text-xs text-slate-600 sm:w-auto sm:flex-1">Tuyến lắp
           <select className={inputClass} value={installLine} onChange={(e) => setInstallLine(e.target.value)} disabled={!ready || installBoth || installViewOnly || Boolean(installEdit)}>
             {lineNames.map((line) => <option key={line} value={line}>{line}</option>)}

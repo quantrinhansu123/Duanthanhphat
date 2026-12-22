@@ -412,37 +412,34 @@ export function countReleasedLwrSegments(rows: RailRow[], longRails: LongRail[])
   return releasedRails + bareReleased;
 }
 
-/** Số thanh ngắn nằm trong đoạn LWR, theo từng dải ray. */
-export function placedShortRailsPerRow(rows: RailRow[], longRails: LongRail[]): number[] {
-  return rows.map((row) => {
-    const items = longRails
-      .filter((rail) => rail.rowKey === railRowKey(row))
-      .flatMap((rail) => { const span = getPlacementSpan(rows, rail) ?? visibleLongRailSpan(rows, rail); return span ? [{ rail, span }] : []; });
-    return row.cells.filter((cell) => {
-      const from = parseChainage(cell.from);
-      const to = parseChainage(cell.to);
-      return from !== null && to !== null && coveringLongRail(items, from, to) !== undefined;
-    }).length;
-  });
-}
-
 /** Trên sơ đồ, thanh đã đặt có màu xám cho đến khi được giải toả. */
-export function countUnreleasedPlacedRails(rows: RailRow[], longRails: LongRail[], selectedId?: string | null): number {
-  let count = 0;
+export function unreleasedPlacedRailStats(rows: RailRow[], longRails: LongRail[], selectedId?: string | null) {
+  let railCount = 0;
+  let jointCount = 0;
   for (const row of rows) {
     const items = longRails.flatMap((rail) => {
       if (rail.rowKey !== railRowKey(row)) return [];
       const span = visibleLongRailSpan(rows, rail);
       return span ? [{ rail, span }] : [];
     });
+    const starts = new Set<number>();
+    const ends = new Set<number>();
     for (const cell of row.cells) {
       if (!cell.placed || cell.released) continue;
-      const from = parseChainage(cell.from) ?? 0;
-      const to = parseChainage(cell.to) ?? 0;
-      if (!coveringLongRail(items, from, to, selectedId)?.rail.completedAt) count += 1;
+      const from = parseChainage(cell.from);
+      const to = parseChainage(cell.to);
+      if (coveringLongRail(items, from ?? 0, to ?? 0, selectedId)?.rail.completedAt) continue;
+      railCount += 1;
+      if (from !== null && to !== null && from < to) {
+        starts.add(from);
+        ends.add(to);
+      }
+    }
+    for (const end of ends) {
+      if (starts.has(end)) jointCount += 1;
     }
   }
-  return count;
+  return { railCount, jointCount };
 }
 
 export function trackExtent(rows: RailRow[]): { startMetres: number; endMetres: number } {
