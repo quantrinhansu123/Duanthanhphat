@@ -421,7 +421,6 @@ export const RailGrid = memo(function RailGrid({
                   aria-hidden
                 >
                   <title>{`Đã lắp ray: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}`}</title>
-                  <rect width={span} height="32" rx="4" fill="#fecaca" />
                   <line
                     x1="0"
                     y1="36"
@@ -439,7 +438,7 @@ export const RailGrid = memo(function RailGrid({
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
               const isPlaced = Boolean(cell.released || cell.placed);
-              if (!cover && !isPlaced) {
+              if (!isPlaced) {
                 return <button
                   key={cell.id}
                   type="button"
@@ -472,7 +471,7 @@ export const RailGrid = memo(function RailGrid({
                       <span className={compact ? "block whitespace-nowrap" : "block truncate"}>{label}</span>
                       {done ? <span className={`block ${compact ? "whitespace-nowrap" : "truncate"} text-[9px] font-medium opacity-90`}>{tempC} độ</span> : null}
                     </button>
-                    {isPlaced ? chipDeleteButton(cell.id, box, onRemove) : null}
+                    {chipDeleteButton(cell.id, box, onRemove)}
                   </span>
                 );
               }
