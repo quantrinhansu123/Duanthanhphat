@@ -357,8 +357,12 @@ export default function AppShell({ tab }: AppShellProps) {
               <List size={20} weight="bold" aria-hidden />
             </button>
 
-            {crumb ? (
-              <nav className="flex min-w-0 items-center gap-1.5" aria-label={lang === "en" ? "Breadcrumb" : "Đường dẫn"}>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold leading-tight text-slate-900 sm:text-sm">
+                CWR Construction Management / Quản lý thi công ray hàn liền
+              </div>
+            {crumb && (
+              <nav className="mt-1 flex min-w-0 items-center gap-1.5" aria-label={lang === "en" ? "Breadcrumb" : "Đường dẫn"}>
                 <button
                   type="button"
                   onClick={() => go("")}
@@ -387,11 +391,8 @@ export default function AppShell({ tab }: AppShellProps) {
                   {lang === "en" ? (crumb.titleEn || crumb.title) : crumb.title}
                 </button>
               </nav>
-            ) : (
-              <span className="truncate font-semibold text-slate-800 text-xs sm:text-sm">
-                {lang === "en" ? "Rail Welding Management System" : "Hệ thống Quản lý hàn ray"}
-              </span>
             )}
+            </div>
           </div>
 
           <div className="flex flex-none items-center gap-2.5 sm:gap-4 text-xs sm:text-sm">

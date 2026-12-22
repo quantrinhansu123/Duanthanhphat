@@ -22,9 +22,9 @@ export default function LoginHero() {
       <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#071633]/90 via-[#071633]/45 to-[#071633]/25" />
 
       <div className="relative">
-        <h1 className="text-4xl font-extrabold leading-tight tracking-tight drop-shadow-sm xl:text-5xl">
-          Quản lý hàn ray<br />
-          <span className="text-[#9cc0ff]">chính xác &amp; liên tục</span>
+        <h1 className="text-2xl font-extrabold leading-tight tracking-tight drop-shadow-sm xl:text-3xl 2xl:text-4xl">
+          <span lang="en" className="block">CWR Construction Management</span>
+          <span lang="vi" className="block text-[#9cc0ff]">Quản lý thi công ray hàn liền</span>
         </h1>
         <p className="mt-4 max-w-xl text-base text-blue-50/90 xl:text-lg">
           Từ mối hàn ngoài hiện trường đến hồ sơ nghiệm thu — tất cả trong một nền tảng duy nhất.

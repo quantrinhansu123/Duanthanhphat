@@ -25,11 +25,11 @@ const roboto = Roboto({
 });
 
 export const metadata: Metadata = {
-  title: "Hệ thống Quản lý hàn ray · Thành Phát",
+  title: "CWR Construction Management/Quản lý thi công ray hàn liền",
   description: "Hệ thống Quản lý hàn ray — Rail Welding Management System",
-  applicationName: "Thành Phát",
+  applicationName: "CWR Construction Management/Quản lý thi công ray hàn liền",
   // Lưu vào màn hình chính (iPhone/iPad): tên ngắn dưới biểu tượng.
-  appleWebApp: { capable: true, title: "Thành Phát", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "CWRM", statusBarStyle: "default" },
 };
 
 export default function RootLayout({
