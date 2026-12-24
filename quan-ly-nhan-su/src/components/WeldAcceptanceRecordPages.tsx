@@ -17,8 +17,6 @@ export const ACCEPTANCE_DOCS: { kind: RecordKind; loai: string; title: string }[
 const BOX = "❐";
 // Mỗi trang phụ lục tối đa 30 mối để bảng + chân trang + khối ký luôn nằm vừa 1 tờ A4.
 const ROWS_PER_PAGE = 26;
-// Số dòng tối thiểu của bảng: không in thêm dòng trống thừa.
-const MIN_BLANK_ROWS = 5;
 /**
  * Phụ lục tối đa 26 mối/trang (nhiều hơn thì sang trang kế, mỗi trang có khối ký). Co giãn theo số dòng của trang: đủ 26 dòng → hàng 16px, chữ 10px (vừa 1 trang);
  * ít dòng hơn → hàng cao hơn (tối đa 24px, tổng bảng ≤ 380px để chừa chỗ tiêu đề cột), chữ to hơn (tối đa 11px).
@@ -361,7 +359,10 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
     const kmFrom = kmText(t.kmFrom || sortedChainage[0] || chainage[0]);
     const kmTo = kmText(t.kmTo || sortedChainage.at(-1) || chainage.at(-1));
     if (doc.kind === "phu-luc") {
-      const pages = Array.from({ length: Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE)) }, (_, i) => rows.slice(i * ROWS_PER_PAGE, i * ROWS_PER_PAGE + ROWS_PER_PAGE));
+      const annexRows = saTicket
+        ? rows.filter((row) => fieldWeldCode(null, str(row.du_lieu_chot.moi_han?.ma_hien_truong)))
+        : rows;
+      const pages = Array.from({ length: Math.max(1, Math.ceil(annexRows.length / ROWS_PER_PAGE)) }, (_, i) => annexRows.slice(i * ROWS_PER_PAGE, i * ROWS_PER_PAGE + ROWS_PER_PAGE));
       const shifts = unique(pointRows.map((w) => w.ca_han));
       const dayOn = t.ca_han ? t.ca_han !== "dem" : shifts.some(isDayShift);
       const nightOn = t.ca_han ? t.ca_han !== "ngay" : shifts.some(isNightShift);
@@ -428,7 +429,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
               </tr>
               <tr>
                 <td colSpan={2} style={{ padding: 0 }}>
-                  <table className="annex" style={annexSizing(Math.max(page.length, MIN_BLANK_ROWS))}>
+                  <table className="annex" style={annexSizing(page.length)}>
                     <colgroup>
                       {(t.an_ly_trinh !== "0" ? [3.5, 17, 14, 5, 5, 8, 7, 4, 4, 4, 4, 4, 9, 11.5] : [3.5, 10, 14, 7, 5, 5, 8, 7, 4, 4, 4, 4, 4, 9, 11.5]).map((w, i) => (
                         <col key={i} style={{ width: `${w}%` }} />
@@ -457,8 +458,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
                       </tr>
                     </thead>
                     <tbody>
-                      {Array.from({ length: Math.max(page.length, MIN_BLANK_ROWS) }, (_, i) => {
-                        const row = page[i];
+                      {page.map((row, i) => {
                         const w = row?.du_lieu_chot.moi_han ?? {};
                         // Phiếu con chép dữ liệu chốt ở mức ngoài cùng, phiếu cũ để trong kiem_tra — đọc cả hai.
                         const kt = (row?.du_lieu_chot.kiem_tra ?? row?.du_lieu_chot ?? {}) as NonNullable<typeof row>["du_lieu_chot"]["kiem_tra"] & Record<string, never>;
