@@ -7,7 +7,7 @@ import type { StructureSymbol } from "@lwr/types/structure";
 import { latestMachinePositions, type MachineOnTrack } from "@lwr/lib/machine-images";
 import { RAIL_ROWS } from "@lwr/lib/track-data";
 import { jointDisplayMethod, jointsForRow, weldMethodTone } from "@lwr/lib/weld-track-map";
-import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackDiagramExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
+import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, isLongRailReleased, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackDiagramExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
 import type { RailRow } from "@lwr/types/track";
 import type { RailJoint } from "@lwr/types/weld";
 
@@ -381,6 +381,7 @@ export const RailGrid = memo(function RailGrid({
           });
           const key = railRowKey(row);
           const pairMate = indexInGroup === 0 ? group.rows[1] : undefined;
+          const installedRanges = installed?.[row.line] ?? [];
           return <Fragment key={key}><div className="grid grid-cols-[110px_1fr] gap-x-2">
           <div className="text-[11px] font-semibold leading-4 text-slate-700" style={{ paddingTop: 26 }}>{railDisplayLabel(row.line, row.rail)}</div>
           <div className="relative overflow-visible" style={{ width, height: 64 }}>
@@ -406,7 +407,7 @@ export const RailGrid = memo(function RailGrid({
               />
             </svg>
             ) : null}
-            {(installed?.[row.line] ?? []).map((range, i) => {
+            {installedRanges.map((range, i) => {
               const box = trackSpanStyle(range.from, range.to, extent.startMetres);
               const span = Math.max(1, box.width);
               return (
@@ -435,20 +436,42 @@ export const RailGrid = memo(function RailGrid({
                 </svg>
               );
             })}
+            {(!compact && row.line === "TUYẾN HẠ") && rowLongRails.map(({ rail, span }) => {
+              const box = trackSpanStyle(span.startMetres, span.endMetres, extent.startMetres);
+              const tone = longRailTone(rail, isLongRailReleased(rows, rail));
+              const code = displayRailCode(rail.code);
+              const length = shortRailLengthLabel(span.endMetres - span.startMetres);
+              const chainage = `Km ${formatChainage(span.startMetres)} – ${formatChainage(span.endMetres)}`;
+              return (
+                <button key={rail.id} title={`${code} · ${chainage} · ${length}`}
+                  type="button"
+                  onClick={() => onSelectLongRail?.(rail.id)}
+                  aria-pressed={selectedLongRailId === rail.id}
+                  className={`absolute top-5 z-[2] h-8 overflow-hidden rounded border px-0.5 text-center text-[10px] font-semibold leading-tight ${selectedLongRailId === rail.id ? "ring-2 ring-blue-500" : ""}`}
+                  style={{ ...box, width: Math.max(1, box.width - 4), backgroundColor: tone, borderColor: tone, color: contrastText(tone) }}>
+                  <span className="block truncate">{code}</span>
+                  <span className="block truncate text-[9px] font-medium">{length}</span>
+                </button>
+              );
+            })}
             {row.cells.map(cell => {
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
               if (!cell.released && !cell.placed) {
+                const showInstalledCell = row.line === "TUYẾN HẠ" &&
+                  installedRanges.some((range) => from < range.to && range.from < to);
                 return <button
                   key={cell.id}
                   type="button"
                   onClick={() => { onSelect(cell.id); onSelectLongRail?.(cover?.rail.id ?? null); }}
                   title={`${cell.id} · ${cell.from} – ${cell.to} · Chưa rải`}
                   aria-label={`${cell.id}: chưa rải thanh ngắn`}
-                  className={`absolute top-5 h-8 bg-transparent ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
+                  className={`absolute top-5 h-8 bg-transparent ${showInstalledCell ? "overflow-hidden rounded border border-slate-400 px-0.5 text-[10px] font-semibold text-slate-600" : ""} ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4) }}
-                />;
+                >
+                  {showInstalledCell && <span className="block truncate">{displayRailCode(cell.id)}</span>}
+                </button>;
               }
               const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
               const lengthLabel = shortRailLengthLabel(lengthM);
