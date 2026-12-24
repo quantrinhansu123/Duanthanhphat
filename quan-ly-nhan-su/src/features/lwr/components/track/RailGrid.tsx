@@ -459,19 +459,15 @@ export const RailGrid = memo(function RailGrid({
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
               if (!cell.released && !cell.placed) {
-                const showInstalledCell = row.line === "TUYẾN HẠ" &&
-                  installedRanges.some((range) => from < range.to && range.from < to);
                 return <button
                   key={cell.id}
                   type="button"
                   onClick={() => { onSelect(cell.id); onSelectLongRail?.(cover?.rail.id ?? null); }}
                   title={`${cell.id} · ${cell.from} – ${cell.to} · Chưa rải`}
                   aria-label={`${cell.id}: chưa rải thanh ngắn`}
-                  className={`absolute top-5 h-8 bg-transparent ${showInstalledCell ? "overflow-hidden rounded border border-slate-400 px-0.5 text-[10px] font-semibold text-slate-600" : ""} ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
+                  className={`absolute top-5 h-8 bg-transparent ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4) }}
-                >
-                  {showInstalledCell && <span className="block truncate">{displayRailCode(cell.id)}</span>}
-                </button>;
+                />;
               }
               const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
               const lengthLabel = shortRailLengthLabel(lengthM);
