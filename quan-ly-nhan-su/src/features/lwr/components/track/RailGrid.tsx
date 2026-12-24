@@ -439,26 +439,25 @@ export const RailGrid = memo(function RailGrid({
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
-              const isPlaced = Boolean(cell.released || cell.placed);
-              if (!isPlaced) {
+              if (!cell.released && !cell.placed) {
                 return <button
                   key={cell.id}
                   type="button"
-                  onClick={() => { onSelect(cell.id); onSelectLongRail?.(null); }}
+                  onClick={() => { onSelect(cell.id); onSelectLongRail?.(cover?.rail.id ?? null); }}
                   title={`${cell.id} · ${cell.from} – ${cell.to} · Chưa rải`}
                   aria-label={`${cell.id}: chưa rải thanh ngắn`}
                   className={`absolute top-5 h-8 bg-transparent ${selectedId === cell.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4) }}
                 />;
               }
+              const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
+              const lengthLabel = shortRailLengthLabel(lengthM);
               if (cover) {
                 const tempC = railCellLockTemp(cell);
                 const tone = longRailTone(cover.rail, cell.released, tempC);
                 const done = Boolean(cover.rail.completedAt) || Boolean(cell.released);
                 const selected = selectedId === cell.id || selectedLongRailId === cover.rail.id;
-                const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
                 const code = displayRailCode(cover.rail.code);
-                const lengthLabel = shortRailLengthLabel(lengthM);
                 const label = `${code} · ${lengthLabel}`;
                 const statusNote = done ? `Giải toả · ${tempC}°C` : "Chưa giải toả";
                 return (
@@ -479,10 +478,8 @@ export const RailGrid = memo(function RailGrid({
                   </span>
                 );
               }
-              const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
               const tempC = railCellLockTemp(cell);
               const code = displayRailCode(cell.id);
-              const lengthLabel = shortRailLengthLabel(lengthM);
               const done = Boolean(cell.released);
               const tone = releaseTone(done, tempC);
               const statusNote = done ? `Giải toả · ${tempC}°C` : "Chưa giải toả";
