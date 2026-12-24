@@ -157,6 +157,26 @@ const PARTY_KEYS = SIGNER_PARTIES.map(([key]) => key);
 function pycNumber(rfi: Record<string, unknown>) {
   return stripRfiPrefix(String(rfi.so_phieu ?? ""));
 }
+
+function isUltrasoundTicket(rfi: Record<string, unknown>) {
+  const scope = rfiScope((rfi.thong_tin ?? {}) as Record<string, unknown>);
+  return (scope.ultrasound && !scope.geometry) || /-SA$|^SA-/i.test(pycNumber(rfi));
+}
+
+export function ultrasoundAcceptancePrintDate(record?: RecordSet): string {
+  const rfi = record?.dot.phieu_yeu_cau_nghiem_thu;
+  if (!rfi || !isUltrasoundTicket(rfi)) return "";
+  const info = (rfi.thong_tin ?? {}) as Record<string, unknown>;
+  for (const value of [info.in_ngay_lap, rfi.ngay_moi]) {
+    const iso = String(value ?? "").trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+    const date = new Date(`${iso}T00:00:00Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) continue;
+    date.setUTCDate(date.getUTCDate() + 2);
+    return date.toISOString().slice(0, 10);
+  }
+  return "";
+}
 /** Chỉnh sửa trực tiếp trên bản xem trước: `draft` là các ô đã sửa chưa lưu, `set` ghi một ô. Không truyền = chỉ xem/in. */
 export type RecordEditor = { draft: Record<string, string>; set: (key: string, value: string) => void };
 /** Một ô điền được: có `editor` thì gõ trực tiếp (lưu khi rời ô), không thì chỉ in giá trị / dấu chấm. */
@@ -315,6 +335,8 @@ export const onlySkippedWelds = (record: RecordSet, draft?: Record<string, strin
 
 export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor, bbSeq = 1 }: { record: RecordSet; kind?: RecordKind; kinds?: RecordKind[]; editor?: RecordEditor; bbSeq?: number }) {
   const rfi = record.dot.phieu_yeu_cau_nghiem_thu;
+  const ultrasoundPrintDate = ultrasoundAcceptancePrintDate(record);
+  const dateEditor = ultrasoundPrintDate ? undefined : editor;
   const project = rfi.du_an ?? {};
   const projectName = String(project.du_an ?? project.ten_du_an ?? project.name ?? "");
   const pq = /phú quốc/i.test(projectName);
@@ -329,13 +351,12 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
     const t = { ...base, ...(revision?.thong_tin ?? {}), ...(editor?.draft ?? {}) };
     const scope = rfiScope(rfi.thong_tin as Record<string, unknown>);
     const ticketNo = pycNumber(rfi);
-    const saTicket = (scope.ultrasound && !scope.geometry) || /-SA$/i.test(ticketNo) || /^SA-/i.test(ticketNo);
+    const saTicket = isUltrasoundTicket(rfi);
     const geometryRfi = t.rfi_hinh_hoc_so || (scope.geometry ? String(rfi.so_phieu ?? "") : "");
     // Biên bản chỉ nghiệm thu HÌNH HỌC (chưa có kết quả siêu âm): PYC chỉ hiện số phiếu hình học, không kèm số phiếu siêu âm.
     const hasUltrasound = rows.some((row) => Boolean(String(((row.du_lieu_chot.kiem_tra ?? row.du_lieu_chot) as Record<string, unknown>).ket_qua_ndt ?? "").trim()));
     const ultrasoundRfi = hasUltrasound ? (t.rfi_sieu_am_so || (scope.ultrasound ? String(rfi.so_phieu ?? "") : "")) : "";
-    // Ngày nghiệm thu: ưu tiên bản sửa đổi in → ngày nghiệm thu của phiếu YCNT (đợt nghiệm thu).
-    const acceptanceDate = t.ngay_nghiem_thu || String(record.dot.ngay_nghiem_thu ?? "");
+    const acceptanceDate = ultrasoundPrintDate || t.ngay_nghiem_thu || String(record.dot.ngay_nghiem_thu ?? "");
     const parts = dateParts(acceptanceDate || null);
     const day = `${parts.d}/${parts.m}/${parts.y}`;
     // Ngày ở khung chữ ký cuối: bản sửa riêng từng bên → không có thì lấy ngày nghiệm thu ở trên.
@@ -408,7 +429,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
                         <td><b>BIỆN PHÁP HÀN:</b> {mark(fixed)} Hàn cố định &nbsp; {mark(mobile)} Hàn di động</td>
                       </tr>
                       <tr>
-                        <td><b>NGÀY NGHIỆM THU:</b> <Ed date k="ngay_nghiem_thu" v={acceptanceDate.slice(0, 10)} editor={editor} ph="……/……/……" /></td>
+                        <td><b>NGÀY NGHIỆM THU:</b> <Ed date k="ngay_nghiem_thu" v={acceptanceDate.slice(0, 10)} editor={dateEditor} ph="……/……/……" /></td>
                         <td colSpan={2}>
                           <b>TÊN THỢ HÀN:</b> <Ed k="ten_tho_han" v={welders.join(", ")} editor={editor} ph="………………" /> &nbsp;
                           <b>ID:</b> <Ed k="id_tho_han" v={welderIds.join(", ")} editor={editor} ph="…………" />
@@ -573,7 +594,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
                           return (
                             <td key={party}>
                               HỌ VÀ TÊN: <Ed k={`nguoi_${party}_1_ten`} v={signer.ten} editor={editor} ph="" /><br /><br />
-                              NGÀY: <Ed date k={`ngay_ky_${party}`} v={(t[`ngay_ky_${party}`] || acceptanceDate).slice(0, 10)} editor={editor} ph="" /><br /><br />
+                              NGÀY: <Ed date k={`ngay_ky_${party}`} v={(ultrasoundPrintDate || t[`ngay_ky_${party}`] || acceptanceDate).slice(0, 10)} editor={dateEditor} ph="" /><br /><br />
                               CHỮ KÝ:
                             </td>
                           );
@@ -621,7 +642,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
             <div className="ornament">----------- ✦ -----------</div>
           </div>
           <p className="place-date">
-            {pq ? "Phú Quốc" : (location.split(",")[0]?.trim() || "…………")}, <EdViDate k="ngay_nghiem_thu" iso={acceptanceDate.slice(0, 10)} fallback={wp} editor={editor} />
+            {pq ? "Phú Quốc" : (location.split(",")[0]?.trim() || "…………")}, <EdViDate k="ngay_nghiem_thu" iso={acceptanceDate.slice(0, 10)} fallback={wp} editor={dateEditor} />
           </p>
           <h2>{doc.title}</h2>
           <p className="doc-no" data-bb-no={bbNo} data-bb-scope={projectName}>Số: <Ed key={bbNo} k="so_bb" v={bbNo} editor={editor} ph="" /></p>
@@ -734,7 +755,7 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
             <div className="ornament">----------- ✦ -----------</div>
           </div>
           <p className="place-date">
-            {pq ? "Phú Quốc" : (location.split(",")[0]?.trim() || "…………")}, <EdViDate k="ngay_nghiem_thu" iso={acceptanceDate.slice(0, 10)} fallback={parts} editor={editor} />
+            {pq ? "Phú Quốc" : (location.split(",")[0]?.trim() || "…………")}, <EdViDate k="ngay_nghiem_thu" iso={acceptanceDate.slice(0, 10)} fallback={parts} editor={dateEditor} />
           </p>
           <h2>{doc.title}</h2>
           <p className="doc-no">Số: {show(stripRfiPrefix(String(rfi.so_phieu ?? "")))}/BBNTHT</p>

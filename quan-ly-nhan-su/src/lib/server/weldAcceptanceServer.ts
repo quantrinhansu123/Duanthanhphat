@@ -1086,7 +1086,18 @@ export async function loadGeometryRecord(ticketId: string, extra: Record<string,
   return {
     dot: { id: ticket.id, ngay_nghiem_thu: isDraft ? String(ticket.ngay_moi ?? "").slice(0, 10) : ticket.ngay_nghiem_thu, nguoi_lap: ticket.nguoi_nghiem_thu,
       thong_tin: { ...extra, rfi_hinh_hoc_so: geometryNos, rfi_sieu_am_so: ultrasoundNos, ...(isDraft ? { ban_nhap: "1" } : {}) },
-      phieu_yeu_cau_nghiem_thu: { ...rfi, so_phieu: ticket.so_phieu, thong_tin: { ...rfiInfo, nt_hinh_hoc: ultrasound ? "" : "1", nt_sieu_am: ultrasound ? "1" : "" }, du_an: projectRes.data ?? {} } },
+      phieu_yeu_cau_nghiem_thu: {
+        ...rfi,
+        so_phieu: ticket.so_phieu,
+        ...(ultrasound ? { ngay_moi: ticket.ngay_moi } : {}),
+        thong_tin: {
+          ...rfiInfo,
+          ...(ultrasound ? { in_ngay_lap: ticket.thong_tin?.in_ngay_lap } : {}),
+          nt_hinh_hoc: ultrasound ? "" : "1",
+          nt_sieu_am: ultrasound ? "1" : "",
+        },
+        du_an: projectRes.data ?? {},
+      } },
     ho_so: docs.map((loai, i) => ({ id: `${ticket.id}-${i}`, loai, tinh_trang_ky: ticket.da_ky ? "Đã ký" : "Chờ ký", du_lieu_chot: null })),
     moi,
     sua_doi: docs.flatMap((_, i) => {

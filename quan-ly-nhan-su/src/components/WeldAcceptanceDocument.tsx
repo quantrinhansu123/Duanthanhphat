@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import ComboInput from "@/components/ComboInput";
 import { loadRfiDetail, reloadRecordSet, reviseRecord, saveRfiPrintInfo, type RecordSet, type RfiSummary, type RfiWeld } from "@/lib/weldQualityClient";
-import WeldAcceptanceRecordPages, { acceptancePrintCss, Ed, EdViDate, type RecordEditor, type RecordKind } from "@/components/WeldAcceptanceRecordPages";
+import WeldAcceptanceRecordPages, { acceptancePrintCss, Ed, EdViDate, ultrasoundAcceptancePrintDate, type RecordEditor, type RecordKind } from "@/components/WeldAcceptanceRecordPages";
 import { exportPagesPdf, isTouchDevice, printOrPdfAcceptance } from "@/lib/pdfExport";
 import { fieldWeldCode, parseCoordinateCode, replacePrintedSystemWeldCodes } from "@/lib/weldCode";
 import { ACCEPTANCE_TECHNICIAN, SITE_COMMANDER, RFI_PRINT_SAVED_KEYS, rfiScope, SIGNER_KEYS, BBNTCV_SIGNER_KEYS, SIGNER_PARTIES, loadSignerDefaults, saveSignerDefaults } from "@/lib/weldAcceptance";
@@ -112,6 +112,7 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi, loadI
 }) {
   const { kind } = view;
   const [record, setRecord] = useState(view.record);
+  const ultrasoundPrintDate = ultrasoundAcceptancePrintDate(record);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({ dia_diem: "", thanh_phan: "", ly_do: "" });
   const [error, setError] = useState("");
@@ -352,7 +353,7 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi, loadI
               <p className="text-xs text-slate-500">Chọn hoặc nhập để in lên mẫu; để trống thì mẫu tự lấy theo dữ liệu mối hàn / Nhật ký hàn.</p>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="block text-xs font-semibold text-slate-700">Ngày nghiệm thu
-                  <input type="date" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 text-sm font-normal" value={form.ngay_nghiem_thu ?? ""} onChange={(e) => setForm({ ...form, ngay_nghiem_thu: e.target.value })} />
+                  <input type="date" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 text-sm font-normal" readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || form.ngay_nghiem_thu || ""} onChange={(e) => setForm({ ...form, ngay_nghiem_thu: e.target.value })} />
                 </label>
                 {kind !== "phu-luc" && (<>
                   <label className="block text-xs font-semibold text-slate-700">Bắt đầu (giờ)
@@ -425,7 +426,7 @@ export default function WeldAcceptanceDocument({ view, onClose, onEditRfi, loadI
                         <input className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 text-sm font-normal" value={form[`nguoi_${party}_1_ten`] ?? ""} onChange={(e) => setForm({ ...form, [`nguoi_${party}_1_ten`]: e.target.value })} />
                       </label>
                       <label className="block text-xs font-semibold text-slate-600">{label}: ngày
-                        <input type="date" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 text-sm font-normal" value={form[`ngay_ky_${party}`] ?? ""} onChange={(e) => setForm({ ...form, [`ngay_ky_${party}`]: e.target.value })} />
+                        <input type="date" className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-2 text-sm font-normal" readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || form[`ngay_ky_${party}`] || ""} onChange={(e) => setForm({ ...form, [`ngay_ky_${party}`]: e.target.value })} />
                       </label>
                     </div>
                   ))}

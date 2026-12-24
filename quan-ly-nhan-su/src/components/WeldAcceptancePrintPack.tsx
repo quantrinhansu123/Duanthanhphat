@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { isTouchDevice, printOrPdfAcceptance } from "@/lib/pdfExport";
 import { reloadRecordSet, reviseRecord, notifyWeldQualityChanged, loadBbntPrintSeq, advanceBbntPrintSeq, type RecordSet } from "@/lib/weldQualityClient";
-import WeldAcceptanceRecordPages, { ACCEPTANCE_DOCS, acceptancePrintCss, skippedWeldIds, onlySkippedWelds, type RecordKind } from "@/components/WeldAcceptanceRecordPages";
+import WeldAcceptanceRecordPages, { ACCEPTANCE_DOCS, acceptancePrintCss, skippedWeldIds, onlySkippedWelds, ultrasoundAcceptancePrintDate, type RecordKind } from "@/components/WeldAcceptanceRecordPages";
 import { fieldWeldCode } from "@/lib/weldCode";
 import { ACCEPTANCE_TECHNICIAN, SIGNER_PARTIES, BBNTCV_SIGNER_KEYS, DEFAULT_SIGNERS, loadSignerDefaults, saveSignerDefaults, defaultAcceptancePrintKinds, advanceBbntcvSeq, nextBbntcvSeq } from "@/lib/weldAcceptance";
 import { loadPersonnelPickerRows } from "@/lib/personnelCertificatesDb";
@@ -95,6 +95,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
   }, [editing]);
 
   const latestOf = (hoSoId: string) => (record.sua_doi ?? []).filter((r) => r.ho_so_id === hoSoId).sort((a, b) => a.phien_ban - b.phien_ban).at(-1);
+  const ultrasoundPrintDate = ultrasoundAcceptancePrintDate(record);
 
   function togglePrintKind(kind: RecordKind) {
     setPrintKinds((cur) => cur.includes(kind) ? cur.filter((k) => k !== kind) : [...cur, kind]);
@@ -282,7 +283,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           <label className={label}>Ngày nghiệm thu
-            <input type="date" className={input} value={formView.ngay_nghiem_thu ?? ""} onChange={(e) => set("ngay_nghiem_thu", e.target.value)} />
+            <input type="date" className={input} readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || formView.ngay_nghiem_thu || ""} onChange={(e) => set("ngay_nghiem_thu", e.target.value)} />
           </label>
           <label className={label}>Giờ bắt đầu
             <input type="time" className={input} value={(formView.gio_bat_dau || "08:00").slice(0, 5)} onChange={(e) => set("gio_bat_dau", e.target.value)} />
@@ -325,7 +326,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
               <p className="text-xs font-semibold text-slate-600">{name}</p>
               <input aria-label={`${name}: họ và tên`} className={input} placeholder="Họ và tên" value={formView[`nguoi_${party}_1_ten`] ?? ""} onChange={(e) => set(`nguoi_${party}_1_ten`, e.target.value)} />
               <input aria-label={`${name}: chức vụ`} className={input} placeholder="Chức vụ" value={formView[`nguoi_${party}_1_cv`] ?? ""} onChange={(e) => set(`nguoi_${party}_1_cv`, e.target.value)} />
-              <input aria-label={`${name}: ngày`} type="date" className={input} value={formView[`ngay_ky_${party}`] ?? ""} onChange={(e) => set(`ngay_ky_${party}`, e.target.value)} />
+              <input aria-label={`${name}: ngày`} type="date" className={input} readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || formView[`ngay_ky_${party}`] || ""} onChange={(e) => set(`ngay_ky_${party}`, e.target.value)} />
             </div>
           ))}
         </div>
