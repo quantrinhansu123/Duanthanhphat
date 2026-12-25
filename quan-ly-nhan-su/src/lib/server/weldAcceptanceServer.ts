@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { QualityApiError } from "@/lib/server/weldQualityAuth";
 import { object, qualityDate, qualityUuid } from "@/lib/server/weldQualityJournal";
 import { completeWeldAcceptance, publishWeldRfi, loadWeldQuality, saveWeldQualityInspection } from "@/lib/server/weldQualityDb";
-import { rfiScope, rfiChildSigning, SIGNER_KEYS, BBNTCV_SIGNER_KEYS, RFI_PRINT_SAVED_KEYS, acceptanceBlockReason, filterRfiCandidates, isRfiEligibleStatus, rfiBlockReason, validateMonitoringRange, type RfiCandidate } from "@/lib/weldAcceptance";
+import { rfiScope, rfiChildSigning, compareWeldCodes, SIGNER_KEYS, BBNTCV_SIGNER_KEYS, RFI_PRINT_SAVED_KEYS, acceptanceBlockReason, filterRfiCandidates, isRfiEligibleStatus, rfiBlockReason, validateMonitoringRange, type RfiCandidate } from "@/lib/weldAcceptance";
 import { acceptedChainage, summarizeRfiWelds, weldRoute } from "@/lib/rfiTracking";
 import { fieldWeldCode } from "@/lib/weldCode";
 import { deleteGtusThanh, snapshotGtusThanh } from "@/lib/server/gtusServer";
@@ -1685,6 +1685,12 @@ export async function splitAcceptance(body: Record<string, unknown>, actor: stri
     const locations = new Map(points.map(p => [p.lich_su_moi_han_id, p]));
     const siteCodes = await loadFieldWeldCodes(rows.map((r) => r.moi_han_id));
     const items = rows.map(r => ({ ...r, ma_hien_truong: siteCodes.get(r.moi_han_id) ?? r.du_lieu_chot?.moi_han?.ma_hien_truong ?? null, ma_diem: locations.get(r.moi_han_id)?.ma_diem ?? null, ly_trinh: locations.get(r.moi_han_id)?.ly_trinh ?? null }));
+    if (kind === "sieu-am") {
+      items.sort((a, b) => compareWeldCodes(
+        fieldWeldCode(a.ma_lich_su, a.ma_hien_truong),
+        fieldWeldCode(b.ma_lich_su, b.ma_hien_truong),
+      ));
+    }
     if (!ticket.data.ngay_nghiem_thu && items.length) {
       const ids = items.map(r => r.moi_han_id);
       const [eligible, inspections] = await Promise.all([

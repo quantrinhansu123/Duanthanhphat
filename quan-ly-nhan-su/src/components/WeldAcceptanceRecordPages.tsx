@@ -3,7 +3,7 @@
 import type { CSSProperties, FocusEvent } from "react";
 import type { RecordSet } from "@/lib/weldQualityClient";
 import PrintFrame from "@/components/PrintFrame";
-import { ACCEPTANCE_TECHNICIAN, rfiScope, SIGNER_PARTIES, DEFAULT_SIGNERS, loadSignerDefaults, bbntcvSo } from "@/lib/weldAcceptance";
+import { ACCEPTANCE_TECHNICIAN, compareWeldCodes, rfiScope, SIGNER_PARTIES, DEFAULT_SIGNERS, loadSignerDefaults, bbntcvSo } from "@/lib/weldAcceptance";
 import { fieldWeldCode, replacePrintedSystemWeldCodes } from "@/lib/weldCode";
 import { GEOMETRY_CRITERIA, evaluateGeometry, evaluateGeometryCriterion, type GeometryLimits, type GeometryMeasurements } from "@/lib/weldQuality";
 
@@ -342,7 +342,15 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
   const base = { ...((rfi.thong_tin ?? {}) as Record<string, string>), ...((record.dot.thong_tin ?? {}) as Record<string, string>) };
   const skipped = skippedWeldIds(record, editor?.draft);
   const only = onlySkippedWelds(record, editor?.draft);
-  const rows = record.moi.filter((m) => skipped.has(m.moi_han_id) === only).sort((a, b) => String(a.du_lieu_chot.moi_han?.ma_lich_su ?? "").localeCompare(String(b.du_lieu_chot.moi_han?.ma_lich_su ?? ""), "vi", { numeric: true }));
+  const saTicket = isUltrasoundTicket(rfi);
+  const sortCode = (row: RecordSet["moi"][number]) => {
+    const weld = row.du_lieu_chot.moi_han;
+    const systemCode = str(weld?.ma_lich_su);
+    return saTicket ? fieldWeldCode(systemCode, str(weld?.ma_hien_truong)) : systemCode;
+  };
+  const rows = record.moi
+    .filter((m) => skipped.has(m.moi_han_id) === only)
+    .sort((a, b) => compareWeldCodes(sortCode(a), sortCode(b)));
 
   return <>{ACCEPTANCE_DOCS.filter((d) => (!kind || d.kind === kind) && (!kinds || kinds.includes(d.kind))).map((doc) => {
     const hoSo = record.ho_so.find((h) => h.loai === doc.loai);
@@ -350,7 +358,6 @@ export default function WeldAcceptanceRecordPages({ record, kind, kinds, editor,
     const t = { ...base, ...(revision?.thong_tin ?? {}), ...(editor?.draft ?? {}) };
     const scope = rfiScope(rfi.thong_tin as Record<string, unknown>);
     const ticketNo = pycNumber(rfi);
-    const saTicket = isUltrasoundTicket(rfi);
     const geometryRfi = t.rfi_hinh_hoc_so || (scope.geometry ? String(rfi.so_phieu ?? "") : "");
     // Biên bản chỉ nghiệm thu HÌNH HỌC (chưa có kết quả siêu âm): PYC chỉ hiện số phiếu hình học, không kèm số phiếu siêu âm.
     const hasUltrasound = rows.some((row) => Boolean(String(((row.du_lieu_chot.kiem_tra ?? row.du_lieu_chot) as Record<string, unknown>).ket_qua_ndt ?? "").trim()));

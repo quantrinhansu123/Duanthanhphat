@@ -214,6 +214,10 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
     setDate(next.ticket.ngay_nghiem_thu || [today(), next.ticket.ngay_moi].sort()[1]);
   }
 
+  function itemCode(item?: Item) {
+    return fieldWeldCode(item?.ma_lich_su, kind === "sieu-am" ? item?.ma_hien_truong : null);
+  }
+
   async function saveUltrasoundDiaryDate(newDate: string | null) {
     if (!detail) return;
     const targets = newDate ? diaryPicked : detail.items.filter((i) => i.ngay_sieu_am_thuc_te && diaryPicked.includes(i.moi_han_id)).map((i) => i.moi_han_id);
@@ -316,8 +320,8 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
     if (ket_qua === "Đạt" && !item.current?.co_the_dat) {
       const passDate = await askPassDate({
         title: kind === "hinh-hoc"
-          ? `Chọn ngày đạt — ${fieldWeldCode(item.ma_lich_su)} (trực quan)`
-          : `Chọn ngày đạt — ${fieldWeldCode(item.ma_lich_su)} (siêu âm)`,
+          ? `Chọn ngày đạt — ${itemCode(item)} (trực quan)`
+          : `Chọn ngày đạt — ${itemCode(item)} (siêu âm)`,
         hint: kind === "hinh-hoc"
           ? "Ô sai số còn trống tự điền mức tối đa theo tiêu chí."
           : "Ngày này ghi vào dữ liệu kiểm tra và nhật ký thi công (mục 3.2 siêu âm).",
@@ -335,13 +339,13 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
       const next = await request<Detail>("split-detail", { id: detail.ticket.id });
       setDetail(next);
       if (failed?.error) {
-        setError(`${fieldWeldCode(item.ma_lich_su)}: ${failed.error}`);
+        setError(`${itemCode(item)}: ${failed.error}`);
         return;
       }
     } else if (ket_qua === "Đạt" && kind === "sieu-am" && item.current?.co_the_dat) {
       // Đã có siêu âm Đạt: cho đổi lại ngày đạt → cập nhật NDT + nhật ký.
       const passDate = await askPassDate({
-        title: `Đổi ngày siêu âm đạt — ${fieldWeldCode(item.ma_lich_su)}`,
+        title: `Đổi ngày siêu âm đạt — ${itemCode(item)}`,
         hint: "Ngày này ghi vào dữ liệu kiểm tra và nhật ký thi công (mục 3.2).",
         defaultDate: item.current.ngay_ndt || date,
       });
@@ -357,7 +361,7 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
       const next = await request<Detail>("split-detail", { id: detail.ticket.id });
       setDetail(next);
       if (failed?.error) {
-        setError(`${fieldWeldCode(item.ma_lich_su)}: ${failed.error}`);
+        setError(`${itemCode(item)}: ${failed.error}`);
         return;
       }
     }
@@ -840,13 +844,13 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
             if (!passDate) return;
             const response = await markQualityPass(need.map(i => ({ id: i.moi_han_id, ma_lich_su: i.ma_lich_su, phien_ban: i.version ?? 0 })), kind === "hinh-hoc" ? "visual" : "ndt", passDate, "Siêu âm");
             const failed = response.results.find(r => r.error);
-            if (failed) throw new Error(`${fieldWeldCode(need.find(i => i.moi_han_id === failed.id)?.ma_lich_su ?? "")}: ${failed.error}`);
+            if (failed) throw new Error(`${itemCode(need.find(i => i.moi_han_id === failed.id))}: ${failed.error}`);
             await syncUltrasoundDiary(need.map((i) => i.moi_han_id), passDate);
             const next = await request<Detail>("split-detail", { id: detail.ticket.id });
             setDetail(next);
             items = next.items;
             const still = items.filter((i) => results[i.moi_han_id]?.ket_qua === "Đạt" && !i.ket_qua && !i.current?.co_the_dat);
-            if (still.length) throw new Error(`Đã ghi kết quả Đạt nhưng ${still.map(i => fieldWeldCode(i.ma_lich_su)).join(", ")} vẫn chưa đủ điều kiện theo tiêu chí — bổ sung trong Kiểm tra chất lượng.`);
+            if (still.length) throw new Error(`Đã ghi kết quả Đạt nhưng ${still.map(itemCode).join(", ")} vẫn chưa đủ điều kiện theo tiêu chí — bổ sung trong Kiểm tra chất lượng.`);
           }
           const payload = items
             .filter((i) => !i.ket_qua && (results[i.moi_han_id]?.ket_qua === "Đạt" || results[i.moi_han_id]?.ket_qua === "Không đạt"))
@@ -930,8 +934,8 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
                   : Boolean(i.current?.co_the_dat) || i.current?.truc_quan?.trim() !== "Đạt";
                 const res = results[i.moi_han_id];
                 return <tr key={i.moi_han_id} className="hover:bg-slate-50">
-                  {!detail.ticket.ngay_nghiem_thu && <td className="px-3 py-1.5">{!i.ket_qua && <input type="checkbox" aria-label={"Tick " + fieldWeldCode(i.ma_lich_su)} checked={picked.includes(i.moi_han_id)} onChange={e => setPicked(e.target.checked ? [...picked, i.moi_han_id] : picked.filter(id => id !== i.moi_han_id))} />}</td>}
-                  <td className="whitespace-nowrap px-3 py-1.5 font-bold" title={i.ma_lich_su}>{fieldWeldCode(i.ma_lich_su)}</td>
+                  {!detail.ticket.ngay_nghiem_thu && <td className="px-3 py-1.5">{!i.ket_qua && <input type="checkbox" aria-label={"Tick " + itemCode(i)} checked={picked.includes(i.moi_han_id)} onChange={e => setPicked(e.target.checked ? [...picked, i.moi_han_id] : picked.filter(id => id !== i.moi_han_id))} />}</td>}
+                  <td className="whitespace-nowrap px-3 py-1.5 font-bold" title={i.ma_lich_su}>{itemCode(i)}</td>
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs">{i.ly_trinh ?? "—"}</td>
                   <td className="px-3 py-1.5 text-xs text-slate-600" title={evidenceText(kind, data)}>{evidenceShort(kind, data)}</td>
                   <td className="px-3 py-1.5">
@@ -951,7 +955,7 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
                   </td>
                   {canWriteDiaryDate && <td className="whitespace-nowrap px-3 py-1.5">
                     <label className="inline-flex min-h-9 items-center gap-2">
-                      <input type="checkbox" aria-label={`Ghi nhật ký mối ${fieldWeldCode(i.ma_lich_su)}`} disabled={busy}
+                      <input type="checkbox" aria-label={`Ghi nhật ký mối ${itemCode(i)}`} disabled={busy}
                         checked={diaryPicked.includes(i.moi_han_id)} onChange={(e) => setDiaryPicked(e.target.checked ? [...diaryPicked, i.moi_han_id] : diaryPicked.filter((id) => id !== i.moi_han_id))} />
                       {i.ngay_sieu_am_thuc_te ? dateLabel(i.ngay_sieu_am_thuc_te) : "Chưa ghi"}
                     </label>
