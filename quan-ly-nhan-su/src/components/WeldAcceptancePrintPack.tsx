@@ -108,6 +108,9 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
     const infos = record.ho_so.map((h) => (latestOf(h.id)?.thong_tin ?? {}) as Record<string, string>);
     const defaults = loadSignerDefaults();
     setForm(Object.fromEntries(SHARED_KEYS.map((k) => {
+      if (k === "ngay_nghiem_thu" && ultrasoundPrintDate) {
+        return [k, String(infos.map((i) => i[k]).find(Boolean) || ultrasoundPrintDate).slice(0, 10)];
+      }
       const saved = infos.map((i) => i[k]).find(Boolean) ?? dot[k];
       // Địa điểm cũ nhập «Lý trình …» đã có ở mục Vị trí nên không nạp lại vào ô này.
       if (saved && !(k === "dia_diem" && /^s*lý trình/i.test(String(saved)))) return [k, String(saved)];
@@ -283,7 +286,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           <label className={label}>Ngày nghiệm thu
-            <input type="date" className={input} readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || formView.ngay_nghiem_thu || ""} onChange={(e) => set("ngay_nghiem_thu", e.target.value)} />
+            <input type="date" className={input} value={formView.ngay_nghiem_thu || ""} onChange={(e) => set("ngay_nghiem_thu", e.target.value)} />
           </label>
           <label className={label}>Giờ bắt đầu
             <input type="time" className={input} value={(formView.gio_bat_dau || "08:00").slice(0, 5)} onChange={(e) => set("gio_bat_dau", e.target.value)} />
@@ -326,7 +329,7 @@ export default function WeldAcceptancePrintPack({ record: initial, onClose: clos
               <p className="text-xs font-semibold text-slate-600">{name}</p>
               <input aria-label={`${name}: họ và tên`} className={input} placeholder="Họ và tên" value={formView[`nguoi_${party}_1_ten`] ?? ""} onChange={(e) => set(`nguoi_${party}_1_ten`, e.target.value)} />
               <input aria-label={`${name}: chức vụ`} className={input} placeholder="Chức vụ" value={formView[`nguoi_${party}_1_cv`] ?? ""} onChange={(e) => set(`nguoi_${party}_1_cv`, e.target.value)} />
-              <input aria-label={`${name}: ngày`} type="date" className={input} readOnly={Boolean(ultrasoundPrintDate)} value={ultrasoundPrintDate || formView[`ngay_ky_${party}`] || ""} onChange={(e) => set(`ngay_ky_${party}`, e.target.value)} />
+              <input aria-label={`${name}: ngày`} type="date" className={input} value={formView[`ngay_ky_${party}`] || ""} onChange={(e) => set(`ngay_ky_${party}`, e.target.value)} />
             </div>
           ))}
         </div>
