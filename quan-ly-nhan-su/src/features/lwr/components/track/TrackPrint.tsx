@@ -229,6 +229,7 @@ function GtusPage({ line, layout, printRange, joints, symbols, projectName, rows
               onSelect={noop}
               embedded
               compact
+              showUnplaced
             />
           </div>
         </div>
@@ -308,7 +309,6 @@ const RANGE_PRESETS_KM = [1, 2, 3, 5] as const;
 function lwrRowsFor(sliced: TrackLayout, onlyCellIds?: string[]): LwrPrintRow[] {
     // Mỗi dòng bảng = một thanh vẽ trên sơ đồ (cùng mã, chiều dài); thanh nằm trong đoạn LWR thì lấy mã + thông số của LWR đó.
   return sliced.rows.flatMap((row) => row.cells.flatMap((cell) => {
-    if (!cell.placed) return [];
     if (onlyCellIds && !onlyCellIds.includes(cell.id)) return [];
     const startMetres = parseChainage(cell.from);
     const endMetres = parseChainage(cell.to);
@@ -486,9 +486,7 @@ export function TrackPrint({
       const part = sliceLayoutForPrint(layout, item.range.start, item.range.end);
       const rows = lwrRowsFor(part, item.cellIds);
       const lines = ["TUYẾN THƯỢNG", "TUYẾN HẠ"].filter((line) => layout.rows.some((row) => row.line === line));
-      const hasRows = (line: string) => rows.some((row) => /hạ/i.test(row.railLabel) === /hạ/i.test(line));
-      const withData = lines.filter(hasRows);
-      return (withData.length ? withData : lines).map((line) => ({
+      return lines.map((line) => ({
         key: `${item.pycSo ?? item.cellIds.join(",")}-${line}`, line, part, range: item.range!, pycSo: item.pycSo,
         rows: rows.filter((row) => /hạ/i.test(row.railLabel) === /hạ/i.test(line)),
       }));
@@ -638,12 +636,7 @@ export function TrackPrint({
         </article>
       ) : config.bbnt ? (
         <>
-          {(() => {
-            const lines = ["TUYẾN THƯỢNG", "TUYẾN HẠ"].filter((line) => layout.rows.some((row) => row.line === line));
-            const hasRows = (line: string) => lwrRows.some((row) => /hạ/i.test(row.railLabel) === /hạ/i.test(line));
-            const withData = lines.filter(hasRows);
-            return withData.length ? withData : lines;
-          })().map((line) => (
+          {["TUYẾN THƯỢNG", "TUYẾN HẠ"].filter((line) => layout.rows.some((row) => row.line === line)).map((line) => (
             <GtusPage
               key={line}
               line={line}
@@ -693,6 +686,7 @@ export function TrackPrint({
                 onSelect={noop}
                 embedded
                 compact
+                showUnplaced
                 structures={{
                   placements: sliced.placements,
                   symbols,

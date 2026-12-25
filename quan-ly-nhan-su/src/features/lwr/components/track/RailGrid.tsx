@@ -111,6 +111,7 @@ interface RailGridProps {
   embedded?: boolean;
   /** Bản in: giảm khoảng cách giữa các dải để sơ đồ gọn, vừa một trang. */
   compact?: boolean;
+  showUnplaced?: boolean;
   joints?: RailJoint[];
   selectedJointId?: string | null;
   onSelectJoint?: (joint: RailJoint) => void;
@@ -145,6 +146,7 @@ export const RailGrid = memo(function RailGrid({
   onSelect,
   embedded = false,
   compact = false,
+  showUnplaced = false,
   joints = [],
   selectedJointId,
   onSelectJoint,
@@ -436,29 +438,31 @@ export const RailGrid = memo(function RailGrid({
                 </svg>
               );
             })}
-            {(!compact && row.line === "TUYẾN HẠ") && rowLongRails.map(({ rail, span }) => {
+            {(showUnplaced || row.line === "TUYẾN HẠ") && rowLongRails.map(({ rail, span }) => {
               const box = trackSpanStyle(span.startMetres, span.endMetres, extent.startMetres);
               const tone = longRailTone(rail, isLongRailReleased(rows, rail));
               const code = displayRailCode(rail.code);
               const length = shortRailLengthLabel(span.endMetres - span.startMetres);
               const chainage = `Km ${formatChainage(span.startMetres)} – ${formatChainage(span.endMetres)}`;
+              const RailLabel = showUnplaced ? "span" : "button";
               return (
-                <button key={rail.id} title={`${code} · ${chainage} · ${length}`}
-                  type="button"
-                  onClick={() => onSelectLongRail?.(rail.id)}
-                  aria-pressed={selectedLongRailId === rail.id}
+                <RailLabel key={rail.id} title={`${code} · ${chainage} · ${length}`}
+                  type={showUnplaced ? undefined : "button"}
+                  onClick={showUnplaced ? undefined : () => onSelectLongRail?.(rail.id)}
+                  aria-pressed={showUnplaced ? undefined : selectedLongRailId === rail.id}
                   className={`absolute top-5 z-[2] h-8 overflow-hidden rounded border px-0.5 text-center text-[10px] font-semibold leading-tight ${selectedLongRailId === rail.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4), backgroundColor: tone, borderColor: tone, color: contrastText(tone) }}>
                   <span className="block truncate">{code}</span>
                   <span className="block truncate text-[9px] font-medium">{length}</span>
-                </button>
+                </RailLabel>
               );
             })}
             {row.cells.map(cell => {
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
-              if (!cell.released && !cell.placed) {
+              if (showUnplaced && cover) return null;
+              if (!showUnplaced && !cell.released && !cell.placed) {
                 return <button
                   key={cell.id}
                   type="button"

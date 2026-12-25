@@ -91,6 +91,7 @@ export function TrackSchematic({
   const [installEdit, setInstallEdit] = useState<{ line: string; index: number } | null>(null);
   const [installViewOnly, setInstallViewOnly] = useState(false);
   const schematicRef = useRef<HTMLElement>(null);
+  const installFromRef = useRef<HTMLInputElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [installNotice, setInstallNotice] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,7 +118,12 @@ export function TrackSchematic({
         ? `Đang xem đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}.`
         : `Đang sửa đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}. Đổi lý trình rồi bấm Lưu thay đổi.`,
     );
-    if (viewOnly) {
+    if (!viewOnly) {
+      requestAnimationFrame(() => {
+        installFromRef.current?.focus({ preventScroll: true });
+        installFromRef.current?.scrollIntoView({ block: "center", inline: "nearest" });
+      });
+    } else {
       requestAnimationFrame(() => {
         const markers = schematicRef.current?.querySelectorAll<SVGSVGElement>('[data-testid="rail-grid-installed"]');
         const matches = Array.from(markers ?? []).filter((element) =>
@@ -354,6 +360,7 @@ export function TrackSchematic({
         }}
       >
         <h2 className="w-full font-bold">Cập nhật lắp đặt ray</h2>
+        {readOnly && <p className="w-full text-xs text-slate-600">Tài khoản này chỉ có quyền xem sơ đồ ray.</p>}
         <label className="w-full text-xs text-slate-600 sm:w-auto sm:flex-1">Tuyến lắp
           <select className={inputClass} value={installLine} onChange={(e) => setInstallLine(e.target.value)} disabled={!ready || installBoth || installViewOnly || Boolean(installEdit)}>
             {lineNames.map((line) => <option key={line} value={line}>{line}</option>)}
@@ -365,7 +372,7 @@ export function TrackSchematic({
             Cùng lúc cả Thượng + Hạ
           </label>
         ) : null}
-        <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình đầu<input className={inputClass} value={installFrom} onChange={(e) => setInstallFrom(e.target.value)} placeholder="Km0+000" disabled={installViewOnly} /></label>
+        <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình đầu<input ref={installFromRef} className={inputClass} value={installFrom} onChange={(e) => setInstallFrom(e.target.value)} placeholder="Km0+000" disabled={installViewOnly} /></label>
         <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình cuối<input className={inputClass} value={installTo} onChange={(e) => setInstallTo(e.target.value)} placeholder="Km3+500" required disabled={installViewOnly} /></label>
         {!installViewOnly ? (
           <button type="submit" disabled={!ready} className="h-10 rounded border bg-red-600 px-3 text-sm text-white disabled:opacity-40">
