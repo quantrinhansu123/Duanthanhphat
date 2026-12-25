@@ -190,7 +190,7 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
         if (!active) return;
         setDetail(next); setPicked([]); setDiaryPicked([]);
         setResults(next.ticket.ngay_nghiem_thu ? {} : Object.fromEntries(next.items.filter(i => !i.ket_qua && i.current?.co_the_dat).map(i => [i.moi_han_id, { ket_qua: "Đạt", ly_do: "" }])));
-        setDate(next.ticket.ngay_nghiem_thu || [today(), next.ticket.ngay_moi].sort()[1]);
+        setDate(next.ticket.ngay_nghiem_thu || today());
       })
       .catch(e => { if (active) setError(errorText(e)); })
       .finally(() => { if (active) { setBusy(false); onInitialTicketOpened?.(); } });
@@ -211,7 +211,7 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
     setDetail(next); setPicked([]); setDiaryPicked([]);
     // Gợi ý Đạt khi mở phiếu; người dùng chọn «Chưa chọn» thì được giữ (không ép lại).
     setResults(next.ticket.ngay_nghiem_thu ? {} : suggestPassResults(next.items, kind));
-    setDate(next.ticket.ngay_nghiem_thu || [today(), next.ticket.ngay_moi].sort()[1]);
+    setDate(next.ticket.ngay_nghiem_thu || today());
   }
 
   function itemCode(item?: Item) {
@@ -879,11 +879,11 @@ export default function SplitWeldAcceptance({ project, projectName, kind, stage 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
             Ngày hoàn thành / nghiệm thu
-            <input type="date" required className={field} min={detail.ticket.ngay_moi}
+            <input type="date" required className={field}
               disabled={Boolean(detail.ticket.ngay_nghiem_thu) || busy} value={date} onChange={e => setDate(e.target.value)}
               title="Ngày chốt nghiệm thu phiếu" />
           </label>
-          {!detail.ticket.ngay_nghiem_thu && date !== today() && today() >= detail.ticket.ngay_moi ? (
+          {!detail.ticket.ngay_nghiem_thu && date !== today() ? (
             <button type="button" className={button} disabled={busy} onClick={() => setDate(today())}
               title="Đặt ngày hoàn thành phiếu là hôm nay">
               Hôm nay
