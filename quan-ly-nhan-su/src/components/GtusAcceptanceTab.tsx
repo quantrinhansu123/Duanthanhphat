@@ -37,7 +37,6 @@ export default function GtusAcceptanceTab({ projectId, projectName }: { projectI
   const [pendingDlg, setPendingDlg] = useState<RfiSummary | null>(null);
   const [pick, setPick] = useState<string[]>([]);
   const [bulkPendingOpen, setBulkPendingOpen] = useState(false);
-  const [batchPrint, setBatchPrint] = useState<RfiSummary[] | null>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -86,7 +85,6 @@ export default function GtusAcceptanceTab({ projectId, projectName }: { projectI
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold text-slate-900">{sub === "cho" ? "Phiếu giải toả ứng suất chờ nghiệm thu" : "Hồ sơ nghiệm thu giải toả ứng suất"}</h2>
         <span className="flex flex-wrap gap-2">
-          {sub === "ho-so" && <button type="button" disabled={!pickedRows.length} onClick={() => setBatchPrint(pickedRows.map((x) => x.rfi))} className="h-9 rounded-lg border border-[#0047AB] bg-[#0047AB] px-3 text-sm font-semibold text-white hover:bg-[#00388A] disabled:opacity-50">In BBNT hàng loạt ({pickedRows.length})</button>}
           {sub === "cho" && <button type="button" disabled={!pickedRows.some((x) => !rfiPendingInfo(x.rfi.thong_tin))} onClick={() => setBulkPendingOpen(true)} className="h-9 rounded-lg border border-orange-300 bg-orange-50 px-3 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-50">Pending hàng loạt ({pickedRows.length})</button>}
           <button type="button" onClick={() => { setLoading(true); void load(); }} className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50">Tải lại</button>
         </span>
@@ -182,16 +180,6 @@ export default function GtusAcceptanceTab({ projectId, projectName }: { projectI
         />
       )}
       {manage && <GtusRfiDialog rfiId={manage.id} onClose={() => { setManage(null); void load(); }} onPrint={() => setPrint(manage)} />}
-      {batchPrint && (
-        <GtusBbntPrintDialog
-          projectId={projectId}
-          projectName={projectName}
-          cellIds={[]}
-          batch={batchPrint.map((x) => ({ cellIds: String(x.thong_tin?.lwr_ids ?? "").split(",").filter(Boolean), pycSo: gtusTicketNo(x.so_phieu).replace(/^RFI-/i, "") }))}
-          onPrinted={() => setPick([])}
-          onClose={() => setBatchPrint(null)}
-        />
-      )}
       {print && (
         <GtusBbntPrintDialog
           projectId={projectId}

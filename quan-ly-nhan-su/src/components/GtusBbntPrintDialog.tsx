@@ -16,7 +16,7 @@ type Loaded = { layout: TrackLayout; symbols: StructureSymbol[]; joints: RailJoi
  * In «Phụ lục nghiệm thu giải toả ứng suất» (BBNT - GTUS) theo một RFI GTUS:
  * nạp sơ đồ track map của dự án, chỉ lấy các thanh ray đã chọn trong RFI và in đúng đoạn Km của chúng.
  */
-export default function GtusBbntPrintDialog({ projectId, projectName, cellIds, pycSo, batch, onPrinted, onClose }: {
+export default function GtusBbntPrintDialog({ projectId, projectName, cellIds, pycSo, onClose }: {
   projectId: string;
   projectName: string;
   /** Mã các thanh ray (cell) đã chọn trong RFI. */
@@ -24,8 +24,6 @@ export default function GtusBbntPrintDialog({ projectId, projectName, cellIds, p
   /** Số phiếu yêu cầu (PYC) của RFI, in ở đầu phụ lục. */
   pycSo?: string;
   /** In hàng loạt: mỗi phần tử một RFI GTUS (bỏ qua cellIds / pycSo ở trên). */
-  batch?: { cellIds: string[]; pycSo?: string }[];
-  onPrinted?: () => void;
   onClose: () => void;
 }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -74,19 +72,6 @@ export default function GtusBbntPrintDialog({ projectId, projectName, cellIds, p
     }));
     return spans.length ? { start: Math.min(...spans.map((x) => x.from)), end: Math.max(...spans.map((x) => x.to)) } : undefined;
   };
-  if (batch) {
-    return (
-      <TrackPrint
-        layout={data.layout}
-        joints={data.joints}
-        symbols={data.symbols}
-        projectName={projectName}
-        batch={batch.map((item) => ({ ...item, range: rangeOf(item.cellIds) }))}
-        onPrinted={onPrinted}
-        onClose={onClose}
-      />
-    );
-  }
   const range = rangeOf(cellIds);
   const start = range?.start;
   const end = range?.end;

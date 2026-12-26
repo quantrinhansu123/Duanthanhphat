@@ -291,12 +291,45 @@ function formatDayLabel(date: string | null) {
   return `${d}/${m}/${y}`;
 }
 
+/** Thang lý trình (mốc 500 m) đặt dưới ray cuối của tuyến. */
+export function ChainageScale({ rows, startMetres, width }: { rows: RailRow[]; startMetres: number; width: number }) {
+  let lineStart = Number.POSITIVE_INFINITY;
+  let lineEnd = Number.NEGATIVE_INFINITY;
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      const from = parseChainage(cell.from);
+      const to = parseChainage(cell.to);
+      if (from !== null && from < lineStart) lineStart = from;
+      if (to !== null && to > lineEnd) lineEnd = to;
+    }
+  }
+  if (!(Number.isFinite(lineStart) && Number.isFinite(lineEnd) && lineEnd > lineStart)) return null;
+  const step = 500;
+  const ticks: { metres: number; key: string }[] = [];
+  for (let metres = Math.ceil(lineStart / step) * step; metres <= lineEnd; metres += step) ticks.push({ metres, key: `km-${metres}` });
+  if (lineEnd % step !== 0) ticks.push({ metres: lineEnd, key: `km-end-${lineEnd}` });
+  return (
+    <div className="grid grid-cols-[110px_1fr] gap-x-2" data-testid="chainage-scale" aria-hidden>
+      <div />
+      <div className="relative" style={{ width, height: 26 }}>
+        {ticks.map(({ metres, key }) => (
+          <span key={key} className="pointer-events-none absolute top-0 -translate-x-1/2" style={{ left: (metres - startMetres) * TRACK_PIXELS_PER_METRE }}>
+            <span className="mx-auto block h-3 w-0.5 bg-slate-800" />
+            <span className="block whitespace-nowrap text-center text-[9px] font-bold leading-3 text-slate-800">{formatChainage(metres)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function TrackCenterline({
   structures,
   machines = [],
   rows,
   startMetres,
   width,
+  hideChainage = false,
 }: {
   structures?: StructureLayer;
   /** Ảnh máy (danh-sach-may) gắn theo lý trình nhật ký — chồng lên sơ đồ chính. */
@@ -304,6 +337,8 @@ export function TrackCenterline({
   rows: RailRow[];
   startMetres: number;
   width: number;
+  /** Ẩn số Km ở tim (thang Km vẽ riêng dưới ray cuối của tuyến). */
+  hideChainage?: boolean;
 }) {
   const [hoverClusterId, setHoverClusterId] = useState<string | null>(null);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -377,7 +412,7 @@ export function TrackCenterline({
 
   const markerGapAboveAxis = 4;
   const symbolStackH = plottedStructures.length === 0 ? 0 : markerH;
-  const chainageBandH = OVERLAP_H / 2 + 16;
+  const chainageBandH = hideChainage ? OVERLAP_H / 2 : OVERLAP_H / 2 + 16;
   const hoverExtra = hoverClusterId ? 56 : 0;
   /** Ảnh máy overflow lên sát ray trên; tim chỉ chừa công trình + lý trình. */
   const padTop = 4 + (showMachines ? 10 : 0);
@@ -441,7 +476,7 @@ export function TrackCenterline({
           />
         ) : null}
 
-        {chainageTicks.map(({ metres, key }) => {
+        {!hideChainage && chainageTicks.map(({ metres, key }) => {
           const x = (metres - startMetres) * TRACK_PIXELS_PER_METRE;
           return (
             <span key={key} className="pointer-events-none absolute z-[3] -translate-x-1/2" style={{ left: x, top: axisY + OVERLAP_H / 2 + 1 }} aria-hidden>
