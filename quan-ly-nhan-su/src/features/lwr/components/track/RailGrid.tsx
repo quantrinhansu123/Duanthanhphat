@@ -448,7 +448,15 @@ export const RailGrid = memo(function RailGrid({
               return (
                 <RailLabel key={rail.id} title={`${code} · ${chainage} · ${length}`}
                   type={showUnplaced ? undefined : "button"}
-                  onClick={showUnplaced ? undefined : () => onSelectLongRail?.(rail.id)}
+                  onClick={showUnplaced ? undefined : () => {
+                    // Nhãn LWR nằm đè lên các ô nên phải tự mở panel chi tiết (ô đầu tiên trong đoạn).
+                    const first = row.cells.find(cell => {
+                      const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
+                      return from < span.endMetres && span.startMetres < to;
+                    });
+                    if (first) onSelect(first.id);
+                    onSelectLongRail?.(rail.id);
+                  }}
                   aria-pressed={showUnplaced ? undefined : selectedLongRailId === rail.id}
                   className={`absolute top-5 z-[2] h-8 overflow-hidden rounded border px-0.5 text-center text-[10px] font-semibold leading-tight ${selectedLongRailId === rail.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4), backgroundColor: tone, borderColor: tone, color: contrastText(tone) }}>
