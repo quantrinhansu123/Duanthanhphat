@@ -1,12 +1,13 @@
 "use client";
 
+import { pointMean, type TemperaturePoint } from "../../lib/temperature-points";
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Image as ImageIcon, Plus, X } from "lucide-react";
 import type { StructureSymbol } from "@lwr/types/structure";
 import { latestMachinePositions, type MachineOnTrack } from "@lwr/lib/machine-images";
 import { RAIL_ROWS } from "@lwr/lib/track-data";
 import { jointDisplayMethod, jointsForRow, weldMethodTone } from "@lwr/lib/weld-track-map";
-import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, isLongRailReleased, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
+import { coveringLongRail, DEFAULT_NEW_RAIL_TEMPERATURE, displayRailCode, formatChainage, isLongRailReleased, nextLongRailCode, type TrackPlacement, type InstalledRange, lineTrackExtent, lockTempFromSides, parseChainage, railCellLengthMetres, railCellLockTemp, railDisplayLabel, railRowKey, trackDiagramExtent, trackSpanStyle, visibleLongRailSpan, RAIL_SEGMENT_LENGTH_METRES, TRACK_PIXELS_PER_METRE, type LongRail } from "@lwr/lib/track-editor";
 import type { RailRow } from "@lwr/types/track";
 import type { RailJoint } from "@lwr/types/weld";
 
@@ -48,13 +49,8 @@ function longRailTone(rail: LongRail, cellReleased?: boolean, cellTemp?: number)
   return releaseTone(done, tempC, threshold);
 }
 
-/** Mã trên thanh ngắn: TT-40-500m (500 = chiều dài đoạn; UT/UP/DT/DP → TT/TP/HT/HP). Nhiệt độ giải toả hiện ở dòng dưới. */
 function shortRailLengthLabel(lengthMetres: number) {
   return `${Math.round(lengthMetres * 100) / 100} m`;
-}
-
-function shortRailChipLabel(code: string, lengthMetres: number) {
-  return `${displayRailCode(code)}-${Math.round(lengthMetres * 100) / 100}m`;
 }
 
 /** Nền phân biệt 2 tuyến trên sơ đồ. */
@@ -117,6 +113,7 @@ interface RailGridProps {
   embedded?: boolean;
   /** Bản in: giảm khoảng cách giữa các dải để sơ đồ gọn, vừa một trang. */
   compact?: boolean;
+  showUnplaced?: boolean;
   joints?: RailJoint[];
   selectedJointId?: string | null;
   onSelectJoint?: (joint: RailJoint) => void;
@@ -125,7 +122,7 @@ interface RailGridProps {
     rowKey: string,
     from: string,
     to: string,
-    temps?: { leftTemp: number; rightTemp: number; midTemp?: number },
+    temps?: { leftTemp: number; rightTemp: number; midTemp?: number; temperaturePoints?: TemperaturePoint[] },
   ) => boolean | void;
   onRemove?: (cellId: string) => void;
   appendError?: string | null;
@@ -139,9 +136,7 @@ type AppendDraft = {
   rowKey: string;
   from: string;
   to: string;
-  leftTemp: string;
-  midTemp: string;
-  rightTemp: string;
+  points: TemperaturePoint[];
 };
 
 export const RailGrid = memo(function RailGrid({
@@ -154,6 +149,7 @@ export const RailGrid = memo(function RailGrid({
   onSelect,
   embedded = false,
   compact = false,
+  showUnplaced = false,
   joints = [],
   selectedJointId,
   onSelectJoint,
@@ -205,16 +201,8 @@ export const RailGrid = memo(function RailGrid({
     appendStart !== null && appendEnd !== null && appendEnd > appendStart
       ? appendEnd - appendStart
       : null;
-  const appendLeft = appendDraft ? Number(appendDraft.leftTemp.trim().replace(",", ".")) : NaN;
-  const appendRight = appendDraft ? Number(appendDraft.rightTemp.trim().replace(",", ".")) : NaN;
-  // Điểm giữa để trống = chưa đo (T khóa = trung bình 2 điểm); nhập sai = không hợp lệ.
-  const appendMidText = appendDraft?.midTemp.trim() ?? "";
-  const appendMid = appendMidText ? Number(appendMidText.replace(",", ".")) : undefined;
-  const appendMidValid = appendMid === undefined || Number.isFinite(appendMid);
-  const appendLockTemp =
-    Number.isFinite(appendLeft) && Number.isFinite(appendRight) && appendMidValid
-      ? Math.round(lockTempFromSides(appendLeft, appendRight, appendMid) * 10) / 10
-      : null;
+  const appendLockTemp = pointMean(appendDraft?.points);
+  const readings = appendDraft?.points.flatMap(p => p.temperature === null ? [] : [p.temperature]) ?? [];
   useEffect(() => {
     const dialog = dialogRef.current;
     if (appendOpen) dialog?.showModal();
@@ -259,7 +247,7 @@ export const RailGrid = memo(function RailGrid({
           return;
         }
 
-        const extentNow = trackExtent(rows);
+        const extentNow = trackDiagramExtent(rows, installed);
         const focus =
           filteredMachineMarkers.find(
             (item) => item.metres >= extentNow.startMetres && item.metres <= extentNow.endMetres,
@@ -280,7 +268,7 @@ export const RailGrid = memo(function RailGrid({
     };
   }, [showMachineImages, filteredMachineMarkers, rows]);
 
-  const extent = trackExtent(rows);
+  const extent = trackDiagramExtent(rows, installed);
   const planned = Math.max(0, (extent.endMetres - extent.startMetres) * TRACK_PIXELS_PER_METRE);
   const lineWidth = planned > 0 ? planned : EMPTY_LINE;
   const width = lineWidth + ADD_GUTTER;
@@ -398,6 +386,7 @@ export const RailGrid = memo(function RailGrid({
           });
           const key = railRowKey(row);
           const pairMate = indexInGroup === 0 ? group.rows[1] : undefined;
+          const installedRanges = installed?.[row.line] ?? [];
           return <Fragment key={key}><div className="grid grid-cols-[110px_1fr] gap-x-2">
           <div className="text-[11px] font-semibold leading-4 text-slate-700" style={{ paddingTop: 26 }}>{railDisplayLabel(row.line, row.rail)}</div>
           <div className="relative overflow-visible" style={{ width, height: 64 }}>
@@ -406,7 +395,7 @@ export const RailGrid = memo(function RailGrid({
             <svg
               data-testid="rail-grid-line"
               className="pointer-events-none absolute z-0 overflow-visible"
-              style={{ left: groupLineBox.left, top: 34 }}
+              style={{ left: groupLineBox.left, top: 55 }}
               width={groupLineBox.width}
               height="2"
               aria-hidden
@@ -423,25 +412,28 @@ export const RailGrid = memo(function RailGrid({
               />
             </svg>
             ) : null}
-            {(installed?.[row.line] ?? []).map((range, i) => {
+            {installedRanges.map((range, i) => {
               const box = trackSpanStyle(range.from, range.to, extent.startMetres);
               const span = Math.max(1, box.width);
               return (
                 <svg
                   key={`installed-${i}`}
                   data-testid="rail-grid-installed"
+                  data-installed-line={row.line}
+                  data-installed-index={i}
                   className="pointer-events-none absolute z-[1] overflow-visible"
-                  style={{ left: box.left, top: 32 }}
+                  style={{ left: box.left, top: 20 }}
                   width={span}
-                  height="4"
+                  height="38"
                   aria-hidden
                 >
                   <title>{`Đã lắp ray: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}`}</title>
+                  <rect data-installed-highlight width={span} height={32} rx={4} fill="none" stroke="#dc2626" strokeWidth={3} opacity={0} />
                   <line
                     x1="0"
-                    y1="2"
+                    y1="36"
                     x2={span}
-                    y2="2"
+                    y2="36"
                     stroke="#dc2626"
                     strokeWidth="3"
                     strokeLinecap="round"
@@ -449,29 +441,31 @@ export const RailGrid = memo(function RailGrid({
                 </svg>
               );
             })}
-            {row.line === "TUYẾN HẠ" && rowLongRails.map(({ rail, span }) => {
+            {(showUnplaced || row.line === "TUYẾN HẠ") && rowLongRails.map(({ rail, span }) => {
               const box = trackSpanStyle(span.startMetres, span.endMetres, extent.startMetres);
               const tone = longRailTone(rail, isLongRailReleased(rows, rail));
               const code = displayRailCode(rail.code);
               const length = shortRailLengthLabel(span.endMetres - span.startMetres);
               const chainage = `Km ${formatChainage(span.startMetres)} – ${formatChainage(span.endMetres)}`;
+              const RailLabel = showUnplaced ? "span" : "button";
               return (
-                <button key={rail.id} title={`${code} · ${chainage} · ${length}`}
-                  type="button"
-                  onClick={() => (onOpenLongRail ?? onSelectLongRail)?.(rail.id)}
-                  aria-pressed={selectedLongRailId === rail.id}
+                <RailLabel key={rail.id} title={`${code} · ${chainage} · ${length}`}
+                  type={showUnplaced ? undefined : "button"}
+                  onClick={showUnplaced ? undefined : () => (onOpenLongRail ?? onSelectLongRail)?.(rail.id)}
+                  aria-pressed={showUnplaced ? undefined : selectedLongRailId === rail.id}
                   className={`absolute top-5 z-[2] h-8 overflow-hidden rounded border px-0.5 text-center text-[10px] font-semibold leading-tight ${selectedLongRailId === rail.id ? "ring-2 ring-blue-500" : ""}`}
                   style={{ ...box, width: Math.max(1, box.width - 4), backgroundColor: tone, borderColor: tone, color: contrastText(tone) }}>
                   <span className="block truncate">{code}</span>
                   <span className="block truncate text-[9px] font-medium">{length}</span>
-                </button>
+                </RailLabel>
               );
             })}
             {row.cells.map(cell => {
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
-              if (!cell.released && !cell.placed) {
+              if (showUnplaced && cover) return null;
+              if (!showUnplaced && !cell.released && !cell.placed) {
                 return <button
                   key={cell.id}
                   type="button"
@@ -482,14 +476,16 @@ export const RailGrid = memo(function RailGrid({
                   style={{ ...box, width: Math.max(1, box.width - 4) }}
                 />;
               }
+              const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
+              const lengthLabel = shortRailLengthLabel(lengthM);
               if (cover) {
                 const tempC = railCellLockTemp(cell);
                 const tone = longRailTone(cover.rail, cell.released, tempC);
                 const done = Boolean(cover.rail.completedAt) || Boolean(cell.released);
                 const selected = selectedId === cell.id || selectedLongRailId === cover.rail.id;
-                const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
-                const label = shortRailChipLabel(cover.rail.code, lengthM);
-                const statusNote = done ? "Giải toả" : "Chưa giải toả";
+                const code = displayRailCode(cover.rail.code);
+                const label = `${code} · ${lengthLabel}`;
+                const statusNote = done ? `Giải toả · ${tempC}°C` : "Chưa giải toả";
                 return (
                   <span key={cell.id}>
                     <button
@@ -501,24 +497,23 @@ export const RailGrid = memo(function RailGrid({
                       className={`absolute top-5 z-[1] h-8 overflow-hidden rounded border ${compact ? "px-0.5 text-[10px]" : "pr-7 px-1 text-[10px]"} font-semibold leading-tight ${selected ? "ring-2 ring-offset-1" : ""}`}
                       style={{ ...box, width: Math.max(1, box.width - 4), backgroundColor: selected ? `${tone}e6` : done ? tone : `${tone}c7`, borderColor: tone, color: contrastText(tone), outlineColor: tone }}
                     >
-                      <span className={compact ? "block whitespace-nowrap" : "block truncate"}>{label}</span>
-                      {done ? <span className={`block ${compact ? "whitespace-nowrap" : "truncate"} text-[9px] font-medium opacity-90`}>{tempC} độ</span> : null}
+                      <span className="block truncate">{code}</span>
+                      <span className="block truncate text-[9px] font-medium">{lengthLabel}</span>
                     </button>
                     {chipDeleteButton(cell.id, box, onRemove)}
                   </span>
                 );
               }
-              const lengthM = railCellLengthMetres(cell) ?? Math.max(0, to - from);
               const tempC = railCellLockTemp(cell);
-              const bareLabel = shortRailChipLabel(cell.id, lengthM);
+              const code = displayRailCode(cell.id);
               const done = Boolean(cell.released);
               const tone = releaseTone(done, tempC);
-              const statusNote = done ? "Giải toả" : "Chưa giải toả";
+              const statusNote = done ? `Giải toả · ${tempC}°C` : "Chưa giải toả";
               return <span key={cell.id}>
                 <button
                   type="button"
                   onClick={() => { onSelect(cell.id); onSelectLongRail?.(null); }}
-                  title={`${bareLabel} · Km ${cell.from} – ${cell.to} · ${statusNote}`}
+                  title={`${code} · ${lengthLabel} · Km ${cell.from} – ${cell.to} · ${statusNote}`}
                   className={`absolute top-5 z-[1] h-8 overflow-hidden rounded border ${compact ? "px-0.5 text-[10px]" : "pr-7 px-1 text-[10px]"} font-semibold leading-tight ${selectedId === cell.id ? "ring-2 ring-offset-1" : ""}`}
                   style={{
                     ...box,
@@ -529,8 +524,8 @@ export const RailGrid = memo(function RailGrid({
                     outlineColor: tone,
                   }}
                 >
-                  <span className={compact ? "block whitespace-nowrap" : "block truncate"}>{bareLabel}</span>
-                  {done ? <span className={`block ${compact ? "whitespace-nowrap" : "truncate"} text-[9px] font-medium opacity-90`}>{tempC} độ</span> : null}
+                  <span className="block truncate">{code}</span>
+                  <span className="block truncate text-[9px] font-medium">{lengthLabel}</span>
                 </button>
                 {chipDeleteButton(cell.id, box, onRemove)}
               </span>;
@@ -571,9 +566,7 @@ export const RailGrid = memo(function RailGrid({
                       rowKey: key,
                       from: formatChainage(start),
                       to: formatChainage(start + RAIL_SEGMENT_LENGTH_METRES),
-                      leftTemp: String(DEFAULT_NEW_RAIL_TEMPERATURE),
-                      midTemp: "",
-                      rightTemp: String(DEFAULT_NEW_RAIL_TEMPERATURE),
+                      points: [{ temperature: DEFAULT_NEW_RAIL_TEMPERATURE, note: "" }],
                     });
                   }}
                   aria-label={`Thêm đoạn ray trên ${row.line} (cả trái và phải)`}
@@ -595,10 +588,10 @@ export const RailGrid = memo(function RailGrid({
             rows={[row, pairMate]}
             startMetres={extent.startMetres}
             width={lineWidth}
-            hideChainage
+            hideChainage={!embedded}
           />
         )}
-        {indexInGroup === group.rows.length - 1 && (
+        {!embedded && indexInGroup === group.rows.length - 1 && (
           <ChainageScale rows={group.rows} startMetres={extent.startMetres} width={lineWidth} />
         )}
         </Fragment>;
@@ -618,11 +611,9 @@ export const RailGrid = memo(function RailGrid({
       {appendDraft && <form onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(true);
-        if (!Number.isFinite(appendLeft) || !Number.isFinite(appendRight) || !appendMidValid) return;
+        if (appendLockTemp === undefined) return;
         if (onAppend?.(appendDraft.rowKey, appendDraft.from, appendDraft.to, {
-          leftTemp: Math.round(appendLeft * 10) / 10,
-          rightTemp: Math.round(appendRight * 10) / 10,
-          ...(appendMid !== undefined ? { midTemp: Math.round(appendMid * 10) / 10 } : {}),
+          leftTemp: readings[0], rightTemp: readings[readings.length - 1], temperaturePoints: appendDraft.points,
         }) !== false) setAppendDraft(null);
       }}>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -660,51 +651,24 @@ export const RailGrid = memo(function RailGrid({
             ));
           })()}
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-3">
-          <label className="block text-sm font-medium">
-            Nhiệt độ bên trái (°C)
-            <input
-              required
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.leftTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, leftTemp: event.target.value }); }}
-              aria-label="Nhiệt độ bên trái"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Nhiệt độ ở giữa (°C)
-            <input
-              placeholder="chưa đo"
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.midTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, midTemp: event.target.value }); }}
-              aria-label="Nhiệt độ ở giữa"
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Nhiệt độ bên phải (°C)
-            <input
-              required
-              inputMode="decimal"
-              className="mt-1 w-full rounded-lg border border-amber-400 bg-amber-50 px-3 py-2"
-              value={appendDraft.rightTemp}
-              onChange={(event) => { setSubmitted(false); setAppendDraft({ ...appendDraft, rightTemp: event.target.value }); }}
-              aria-label="Nhiệt độ bên phải"
-            />
-          </label>
-        </div>
-        <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          T khóa đường:{" "}
-          <span className="font-semibold">
-            {appendLockTemp !== null ? `${appendLockTemp.toFixed(1)} °C` : "—"}
-          </span>
-          <span className="ml-1 text-xs font-medium">{appendMid !== undefined ? "(T trái + T giữa + T phải) / 3" : "(T trái + T phải) / 2 — nhập T giữa để tính / 3"}</span>
-        </p>
+        <label className="mt-3 block">Chọn số điểm đo nhiệt độ ray
+          <input className="ml-2 w-20 rounded border p-1" type="number" required min="1" defaultValue={appendDraft.points.length}
+            onBlur={e => {
+              const count = e.target.valueAsNumber;
+              if (Number.isSafeInteger(count) && count > 0)
+                setAppendDraft({ ...appendDraft, points: Array.from({ length: count }, (_, i) => appendDraft.points[i] ?? { temperature: null, note: "" }) });
+            }} />
+        </label>
+        {appendDraft.points.map((p, i) => <div className="mt-2 grid grid-cols-2 gap-2" key={i}>
+          <label>Điểm {i + 1} (°C)<input className="w-full rounded border p-2" type="number" step="any" defaultValue={p.temperature ?? ""}
+            onChange={e => setAppendDraft({ ...appendDraft, points: appendDraft.points.map((v, j) => j === i ? { ...v, temperature: Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : null } : v) })} /></label>
+          <label>Ghi chú<input className="w-full rounded border p-2" value={p.note}
+            onChange={e => setAppendDraft({ ...appendDraft, points: appendDraft.points.map((v, j) => j === i ? { ...v, note: e.target.value } : v) })} /></label>
+        </div>)}
+        <p>Nhiệt độ trung bình: {appendLockTemp?.toFixed(1) ?? "—"} °C</p>
         <p className="mt-2 text-xs text-slate-500">Ví dụ: 12+000 đến 12+250. Lý trình cuối phải lớn hơn lý trình đầu.</p>
-        {submitted && (!Number.isFinite(appendLeft) || !Number.isFinite(appendRight) || !appendMidValid) && (
-          <p role="alert" className="mt-3 text-sm text-red-700">Nhập nhiệt độ ray trái/giữa/phải là số (điểm giữa có thể để trống).</p>
+        {submitted && appendLockTemp === undefined && (
+          <p role="alert" className="mt-3 text-sm text-red-700">Nhập nhiệt độ cho ít nhất một điểm đo.</p>
         )}
         {submitted && appendError && <p role="alert" className="mt-3 text-sm text-red-700">{appendError}</p>}
         <div className="mt-5 flex justify-end gap-2">

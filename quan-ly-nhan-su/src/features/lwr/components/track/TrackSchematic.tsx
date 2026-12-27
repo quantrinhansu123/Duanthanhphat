@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Plus, RefreshCw, Shapes } from "lucide-react";
 import { safeImageUrl } from "@lwr/lib/safe-url";
 import {
@@ -31,6 +31,7 @@ interface TrackSchematicProps {
   onReloadSymbols: () => void;
   onPlacement: (placement: TrackPlacement | TrackPlacement[]) => boolean;
   onRemove: (id: string) => void;
+  readOnly?: boolean;
   onExtend: (count: number, line: string) => boolean;
   onPlan: (line: string, start: string, end: string) => boolean;
   onClearPlan: (line: string) => boolean;
@@ -62,6 +63,7 @@ export function TrackSchematic({
   onReloadSymbols,
   onPlacement,
   onRemove,
+  readOnly = false,
   onExtend,
   onPlan,
   onClearPlan,
@@ -88,7 +90,10 @@ export function TrackSchematic({
   const [installTo, setInstallTo] = useState("");
   const [installEdit, setInstallEdit] = useState<{ line: string; index: number } | null>(null);
   const [installViewOnly, setInstallViewOnly] = useState(false);
+  const schematicRef = useRef<HTMLElement>(null);
+  const installFromRef = useRef<HTMLInputElement>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [installNotice, setInstallNotice] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const clearInstallEditor = useCallback(() => {
@@ -108,11 +113,35 @@ export function TrackSchematic({
     setInstallTo(formatChainage(range.to));
     setInstallEdit(viewOnly ? null : { line, index });
     setInstallViewOnly(viewOnly);
-    setNotice(
+    setInstallNotice(
       viewOnly
         ? `Đang xem đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}: Km ${formatChainage(range.from)} – ${formatChainage(range.to)}.`
         : `Đang sửa đoạn lắp ${line.replace(/^TUYẾN\s+/i, "")}. Đổi lý trình rồi bấm Lưu thay đổi.`,
     );
+    if (!viewOnly) {
+      requestAnimationFrame(() => {
+        installFromRef.current?.focus({ preventScroll: true });
+        installFromRef.current?.scrollIntoView({ block: "center", inline: "nearest" });
+      });
+    } else {
+      requestAnimationFrame(() => {
+        const markers = schematicRef.current?.querySelectorAll<SVGSVGElement>('[data-testid="rail-grid-installed"]');
+        const matches = Array.from(markers ?? []).filter((element) =>
+          element.dataset.installedLine === line && element.dataset.installedIndex === String(index),
+        );
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        matches[0]?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth", block: "center", inline: "start" });
+        schematicRef.current?.querySelectorAll("[data-installed-highlight]").forEach((outline) => {
+          outline.getAnimations().forEach((animation) => animation.cancel());
+        });
+        for (const marker of matches) {
+          marker.querySelector("[data-installed-highlight]")?.animate(
+            reducedMotion ? [{ opacity: 1 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0.15 }, { opacity: 1 }],
+            { duration: reducedMotion ? 2400 : 600, iterations: reducedMotion ? 1 : 4 },
+          );
+        }
+      });
+    }
   }, [layout.installed]);
 
   const row = layout.rows.find((item) => railRowKey(item) === rowKey) ?? layout.rows[0];
@@ -233,7 +262,8 @@ export function TrackSchematic({
   }
 
   return (
-    <section className="space-y-3" aria-label="Bố trí công trình trên tuyến">
+    <section ref={schematicRef} className="space-y-3" aria-label="Bố trí công trình trên tuyến">
+      <fieldset disabled={readOnly} className="contents">
       <form className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border bg-white p-4" onSubmit={(e) => {
         e.preventDefault();
         if (onPlan(planLine, planFrom, planTo)) {
@@ -299,32 +329,38 @@ export function TrackSchematic({
       <form
         className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border bg-white p-4"
         aria-label="Cập nhật lắp đặt ray"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           if (installViewOnly) return;
+          const start = parseChainage(installFrom);
+          const end = parseChainage(installTo);
+          if (!installTo.trim()) {
+            setInstallNotice("Vui lòng nhập lý trình cuối, ví dụ Km3+500.");
+            return;
+          }
+          if (!installFrom.trim() || start === null || end === null || end <= start) {
+            setInstallNotice("Nhập lý trình dạng 0+000. Lý trình cuối phải lớn hơn lý trình đầu.");
+            return;
+          }
+          setInstallNotice(null);
           if (installEdit) {
             if (onReplaceInstalled(installEdit.line, installEdit.index, installFrom, installTo)) {
-              setNotice(`Đã sửa đoạn lắp ${installEdit.line.replace(/^TUYẾN\s+/i, "")}: ${installFrom} – ${installTo}.`);
+              setInstallNotice(`Đã sửa đoạn lắp ${installEdit.line.replace(/^TUYẾN\s+/i, "")}: ${installFrom} – ${installTo}.`);
               clearInstallEditor();
             }
             return;
           }
           const lines = installBoth ? lineNames : [installLine];
           if (onInstall(lines, installFrom, installTo)) {
-            setNotice(
+            setInstallNotice(
               `Đã lắp ray ${installFrom} – ${installTo} trên ${lines.map((l) => l.replace(/^TUYẾN\s+/i, "")).join(" + ")} (cả 2 ray trái/phải của tuyến). Lệch Km giữa Thượng/Hạ thì bỏ tick và nhập từng tuyến.`,
             );
           }
         }}
       >
-        <div className="w-full">
-          <h2 className="font-bold">Cập nhật lắp đặt ray</h2>
-          <p className="text-xs text-slate-500">
-            Nguyên lý: lắp theo <b>tuyến Thượng hoặc Hạ</b> + lý trình — không lắp từng thanh/từng ray đơn lẻ.
-            Chọn tuyến → nhập đầu–cuối → cập nhật; hệ thống áp cả ray trái và phải của tuyến đó.
-            Nét đứt = chưa lắp · nét đỏ = đã lắp, sẵn sàng hàn. Hằng ngày kéo dài bằng cách nhập lý trình cuối mới.
-          </p>
-        </div>
+        <h2 className="w-full font-bold">Cập nhật lắp đặt ray</h2>
+        {readOnly && <p className="w-full text-xs text-slate-600">Tài khoản này chỉ có quyền xem sơ đồ ray.</p>}
         <label className="w-full text-xs text-slate-600 sm:w-auto sm:flex-1">Tuyến lắp
           <select className={inputClass} value={installLine} onChange={(e) => setInstallLine(e.target.value)} disabled={!ready || installBoth || installViewOnly || Boolean(installEdit)}>
             {lineNames.map((line) => <option key={line} value={line}>{line}</option>)}
@@ -336,36 +372,44 @@ export function TrackSchematic({
             Cùng lúc cả Thượng + Hạ
           </label>
         ) : null}
-        <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình đầu<input className={inputClass} value={installFrom} onChange={(e) => setInstallFrom(e.target.value)} placeholder="Km0+000" disabled={installViewOnly} /></label>
+        <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình đầu<input ref={installFromRef} className={inputClass} value={installFrom} onChange={(e) => setInstallFrom(e.target.value)} placeholder="Km0+000" disabled={installViewOnly} /></label>
         <label className="w-full text-xs sm:w-auto sm:flex-1">Lý trình cuối<input className={inputClass} value={installTo} onChange={(e) => setInstallTo(e.target.value)} placeholder="Km3+500" required disabled={installViewOnly} /></label>
         {!installViewOnly ? (
-          <button disabled={!ready || !hasCells} className="h-10 rounded border bg-red-600 px-3 text-sm text-white disabled:opacity-40">
+          <button type="submit" disabled={!ready} className="h-10 rounded border bg-red-600 px-3 text-sm text-white disabled:opacity-40">
             {installEdit ? "Lưu thay đổi" : "Cập nhật lắp ray"}
           </button>
         ) : null}
         {(installEdit || installViewOnly) ? (
-          <button type="button" onClick={() => { clearInstallEditor(); setNotice(null); }} className="h-10 rounded border px-3 text-sm">Hủy</button>
+          <button type="button" onClick={() => { clearInstallEditor(); setInstallNotice(null); }} className="h-10 rounded border px-3 text-sm">Hủy</button>
         ) : null}
-        {notice && (installEdit || installViewOnly) ? (
-          <p role="status" className="w-full text-sm text-emerald-700">{notice}</p>
+        {installNotice ? (
+          <p role="status" className="w-full text-sm text-slate-700">{installNotice}</p>
         ) : null}
-        <ul className="w-full space-y-1 text-[11px] text-slate-600">
-          {lineNames.map((line) => (layout.installed?.[line] ?? []).map((range, index) => (
-            <li key={`${line}-${index}`} className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-red-600">{line.replace(/^TUYẾN\s+/i, "")}</span>
-              Km {formatChainage(range.from)} – {formatChainage(range.to)}
-              <button type="button" className="text-blue-700 underline" onClick={() => loadInstalledRange(line, index, true)}>Xem</button>
-              <button type="button" className="text-amber-700 underline" onClick={() => loadInstalledRange(line, index, false)}>Sửa</button>
-              <button type="button" className="text-red-700 underline" onClick={() => { onRemoveInstalled(line, index); if (installEdit?.line === line && installEdit.index === index) clearInstallEditor(); }}>Xóa</button>
-            </li>
-          )))}
-        </ul>
+        <div className="grid w-full grid-cols-2 gap-3">
+          {[...lineNames].sort((a, b) => Number(b === "TUYẾN HẠ") - Number(a === "TUYẾN HẠ")).map((line) => (
+            <div key={line} className="min-w-0">
+              <h3 className="mb-1 text-xs font-semibold text-red-600">{line}</h3>
+              <ul className="space-y-1 text-[11px] text-slate-600">
+                {(layout.installed?.[line] ?? []).map((range, index) => (
+                  <li key={index} className="flex flex-wrap items-center gap-x-2">
+                    <span>Km {formatChainage(range.from)} – {formatChainage(range.to)}</span>
+                    <button type="button" className="text-blue-700 underline" onClick={() => loadInstalledRange(line, index, true)}>Xem</button>
+                    <button type="button" className="text-amber-700 underline" onClick={() => loadInstalledRange(line, index, false)}>Sửa</button>
+                    <button type="button" className="text-red-700 underline" onClick={() => { onRemoveInstalled(line, index); if (installEdit?.line === line && installEdit.index === index) clearInstallEditor(); }}>Xóa</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
       </form>
+      </fieldset>
 
       <TrackMapCanvas layout={layout}>
-        {children({ placements: layout.placements, symbols, editingPlacementId: editingId, onEditPlacement: edit, onRemovePlacement: removePlacement })}
+        {children({ placements: layout.placements, symbols, editingPlacementId: editingId, onEditPlacement: readOnly ? () => {} : edit, onRemovePlacement: readOnly ? () => {} : removePlacement })}
       </TrackMapCanvas>
 
+      <fieldset disabled={readOnly} className="contents">
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -423,6 +467,8 @@ export function TrackSchematic({
           </p>
         </form>
       </div>
+
+      </fieldset>
 
       <StructureLegend layout={layout} symbols={symbols} />
     </section>

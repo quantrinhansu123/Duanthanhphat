@@ -14,6 +14,7 @@ import {
   formatChainage,
   getPlacementSpan,
   countReleasedLwrSegments,
+  unreleasedPlacedRailStats,
   isLongRailReleased,
   renumberLongRails,
   longRailsOverlap,
@@ -66,6 +67,7 @@ import type { StressSaveResult } from "./StressReleaseCalculator";
 import { WeldJointPanel } from "./WeldJointPanel";
 import { TrackPrint } from "./TrackPrint";
 import SelectMenu from "@/components/SelectMenu";
+import { useAccess } from "@/lib/useAccess";
 import { loadProjects } from "@/lib/projectsDb";
 import type { Project } from "@/data/projects";
 
@@ -126,6 +128,9 @@ export function TrackDashboard({ initialCellId = DEFAULT_CELL_ID }: TrackDashboa
 }
 
 function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, projects = [], onAssigned }: TrackDashboardProps & { project?: Project; projects?: Project[]; onAssigned?: (projectId: string) => void }) {
+  const { can } = useAccess();
+  /** Tài khoản chỉ có quyền xem: vẫn mở được form chi tiết nhưng khóa mọi thao tác sửa. */
+  const readOnly = !can("lwr-track-map", "edit");
   const projectId = project?.id;
   const storageKey = projectId ? `${TRACK_LAYOUT_STORAGE_KEY}:${projectId}` : TRACK_LAYOUT_STORAGE_KEY;
   const [selectedId, setSelectedId] = useState(initialCellId);
@@ -219,6 +224,9 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   );
   /** Đếm khớp nút Đạt / chip Giải toả bên dưới (đoạn LWR + thanh Đạt chưa gắn LWR). */
   const releasedLongRailCount = countReleasedLwrSegments(layout.rows, layout.longRails);
+  const { railCount: placedLwrCount, jointCount: weldsToReleaseCount } = unreleasedPlacedRailStats(
+    layout.rows, layout.longRails, selectedLongRailId,
+  );
   const sideOpen = detailOpen || Boolean(selectedJoint) || (longRailPanelOpen && Boolean(selectedLongRail));
 
   const reloadSymbols = useCallback(async () => {
@@ -428,17 +436,6 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   );
 
   const jointWithWelds = useMemo(() => joints.filter((j) => j.welds.length > 0).length, [joints]);
-  /** Số mối hàn nhật ký nằm trong các đoạn LWR đã giải toả. */
-  const releasedWeldCount = useMemo(() => {
-    const spans = layout.longRails
-      .filter((rail) => isLongRailReleased(layout.rows, rail))
-      .map((rail) => ({ rowKey: rail.rowKey, span: getPlacementSpan(layout.rows, rail) ?? visibleLongRailSpan(layout.rows, rail) }))
-      .filter((item): item is { rowKey: string; span: NonNullable<typeof item.span> } => item.span !== null);
-    return joints.reduce(
-      (sum, joint) => (spans.some((item) => item.rowKey === joint.rowKey && joint.metres >= item.span.startMetres && joint.metres <= item.span.endMetres) ? sum + joint.welds.length : sum),
-      0,
-    );
-  }, [joints, layout.longRails, layout.rows]);
 
   function commit(next: TrackLayout): boolean {
     if (!ready) {
@@ -582,6 +579,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   }
 
   function saveLongRailParams(params: StressInput): StressSaveResult {
+    if (readOnly) return { ok: false, message: "Tài khoản chỉ có quyền xem sơ đồ." };
     if (!ready) return { ok: false, message: "Sơ đồ chưa tải xong. Đợi giây lát rồi bấm Lưu thông số lại." };
     if (!ensureProject()) return { ok: false, message: "Chưa gán dự án — chọn dự án ở ô «Dự án» rồi bấm Lưu thông số lại." };
     if (!selectedLongRail) return { ok: false, message: "Chưa chọn đoạn LWR. Bấm đoạn trên sơ đồ rồi Lưu thông số." };
@@ -805,6 +803,10 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
       setLongRailPanelOpen(false);
       setDetailOpen(true);
     });
+    // Màn nhỏ: panel nằm dưới sơ đồ; nếu đã mở sẵn thì effect mở-lần-đầu không cuộn → bấm ray "không thấy gì".
+    if (!window.matchMedia("(min-width: 1280px)").matches) {
+      requestAnimationFrame(() => detailContainer.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    }
   }, []);
 
   const selectLongRail = useCallback((id: string | null) => {
@@ -938,17 +940,17 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   return (
     <div className="w-full min-w-0 max-w-none space-y-3">
       <TrackHeader
-        subtitle={`Tuyến ${((extent.endMetres - extent.startMetres) / 1000).toFixed(2)} km · ${layout.rows.length} dải ray · ${cells.length} thanh ray · ${releasedLongRailCount} đoạn LWR đã giải toả`}
+        subtitle={`Tuyến ${((extent.endMetres - extent.startMetres) / 1000).toFixed(2)} km · ${layout.rows.length} dải ray · ${cells.length} thanh ray · ${placedLwrCount} đoạn LWR đã đặt`}
         rangeLabel={`Km ${formatChainage(extent.startMetres)} – ${formatChainage(extent.endMetres)}`}
         stats={[
           { label: "Tổng chiều dài ray", value: `${(totalLength / 1000).toFixed(2)} km`, tone: "text-slate-900" },
           {
-            label: "Đoạn LWR đã giải toả",
-            value: String(releasedLongRailCount),
+            label: "Đoạn LWR đã đặt",
+            value: String(placedLwrCount),
             tone: "text-teal-700",
           },
-          { label: "Mối hàn (nhật ký)", value: String(weldCount), tone: "text-blue-700" },
-          { label: "Số mối hàn giải toả", value: `${releasedWeldCount} mối`, tone: "text-emerald-700" },
+          { label: "Số mối hàn cần giải toả", value: String(weldsToReleaseCount), tone: "text-blue-700" },
+          { label: "Số mối hàn đã giải toả", value: `${jointWithWelds} mối`, tone: "text-emerald-700" },
         ]}
       />
       <div
@@ -965,11 +967,11 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 <option value="">Chọn dự án để gán…</option>
                 {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
-              <button type="button" onClick={() => void assignToProject(assignTo)} disabled={!assignTo || !ready} className="rounded border border-amber-400 bg-white px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50">Gán dự án</button>
+              <button type="button" onClick={() => void assignToProject(assignTo)} disabled={!assignTo || !ready || readOnly} className="rounded border border-amber-400 bg-white px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50">Gán dự án</button>
             </>
           )}
-          <button type="button" onClick={() => void renumberAll()} disabled={!ready} className="rounded border bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50" title="Đánh số lại TT/TP/HT/HP, 1→n từng dải ray theo trình tự thi công">Đánh số lại TT/TP/HT/HP</button>
-          <button type="button" onClick={() => void saveAll()} disabled={savingAll || !ready} className="rounded bg-[#0047AB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" onClick={() => void renumberAll()} disabled={!ready || readOnly} className="rounded border bg-white px-3 py-2 text-sm text-slate-900 disabled:opacity-50" title="Đánh số lại TT/TP/HT/HP, 1→n từng dải ray theo trình tự thi công">Đánh số lại TT/TP/HT/HP</button>
+          <button type="button" onClick={() => void saveAll()} disabled={savingAll || !ready || readOnly} className="rounded bg-[#0047AB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {savingAll ? "Đang lưu…" : "Lưu sơ đồ"}
           </button>
         </span>
@@ -1002,6 +1004,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             void reloadSymbols();
           }}
           onPlacement={savePlacement}
+          readOnly={readOnly}
           onRemove={(id) => {
             commit({ ...layout, placements: layout.placements.filter((item) => item.id !== id) });
           }}
@@ -1127,7 +1130,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             selectedId={cell?.id ?? ""}
             onSelect={selectCell}
             onSelectJoint={selectJoint}
-            onAppend={(rowKey, from, to, temps) => {
+            onAppend={readOnly ? undefined : (rowKey, from, to, temps) => {
               const start = parseChainage(from);
               const end = parseChainage(to);
               if (start === null || end === null || end <= start) {
@@ -1175,6 +1178,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                       ...defaultLongRailParams(placed.rows, draftSpan),
                       startChainage: placedCell.from,
                       endChainage: placedCell.to,
+                      temperaturePoints: placedCell.temperaturePoints,
                       leftTemp: placedCell.leftTemp ?? placedCell.temp,
                       rightTemp: placedCell.rightTemp ?? placedCell.temp,
                       ...(Number.isFinite(placedCell.midTemp) ? { midTemp: placedCell.midTemp } : {}),
@@ -1193,7 +1197,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 return false;
               }
             }}
-            onRemove={(cellId) => {
+            onRemove={readOnly ? undefined : (cellId) => {
               try {
                 const nextRows = removeShortRail(layout.rows, cellId);
                 if (!commit({ ...layout, rows: nextRows })) return;
@@ -1219,6 +1223,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 joint={joints.find(item => item.id === selectedJoint.id) ?? selectedJoint}
                 journalWelds={journalWelds}
                 onLink={(weldId) => {
+                  if (readOnly) return;
                   const links = { ...layout.jointWeldLinks };
                   if (weldId && Object.entries(links).some(([id, ids]) => id !== selectedJoint.id && ids.includes(weldId))) { setError("Nhật ký này đã gắn với mối hàn khác. Tháo liên kết cũ trước khi chuyển."); return; }
                   links[selectedJoint.id] = weldId ? [weldId] : [];
@@ -1240,6 +1245,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 cell={cell}
                 savedParams={cell.stress ?? coveringRail?.params}
                 longRailCode={coveringRail?.code}
+                readOnly={readOnly}
                 trackSide={layout.rows.find(row => row.cells.some(item => item.id === cell.id))?.rail === "Ray phải" ? "RIGHT" : "LEFT"}
                 onClose={() => setDetailOpen(false)}
                 onPrev={() => step(-1)}
