@@ -6,6 +6,8 @@ export type Warehouse = {
   id: string;
   name: string;
   address: string;
+  railCount?: number;
+  newRailYard?: { baseCount: number; tiers: number };
   /** Người quản lý kho */
   managerName?: string;
   managerPhone?: string;

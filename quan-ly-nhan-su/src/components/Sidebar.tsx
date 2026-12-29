@@ -124,13 +124,14 @@ export default function Sidebar({
             const isOpen = openGroups.includes(item.id);
             const isChildActive = item.children.some((c) => c.id === activeId);
             const GroupIcon = groupIcons[item.id];
+            const opensPlantMenu = item.id === "nha-may";
 
             return (
               <div key={item.id}>
                 <button
                   type="button"
                   onClick={() => {
-                    if (collapsed) {
+                    if (collapsed || opensPlantMenu) {
                       handleNavigate(item.children[0].id);
                       return;
                     }
@@ -141,7 +142,7 @@ export default function Sidebar({
                       ? "bg-white/[0.12] font-semibold text-white shadow-xs"
                       : "text-slate-300 font-medium hover:bg-white/[0.08] hover:text-white"
                   } ${collapsed ? "justify-center px-0" : ""}`}
-                  aria-expanded={collapsed ? undefined : isOpen}
+                  aria-expanded={collapsed || opensPlantMenu ? undefined : isOpen}
                   title={lang === "en" ? (item.labelEn || item.label) : item.label}
                 >
                   <span
@@ -158,17 +159,17 @@ export default function Sidebar({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{lang === "en" ? (item.labelEn || item.label) : item.label}</span>
                       </span>
-                      <CaretDown
+                      {!opensPlantMenu && <CaretDown
                         size={14}
                         weight="bold"
                         aria-hidden
                         className={`flex-none opacity-70 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
-                      />
+                      />}
                     </>
                   )}
                 </button>
 
-                {isOpen && !collapsed && (
+                {isOpen && !collapsed && !opensPlantMenu && (
                   <div className="mt-1 mb-2 ml-4 space-y-0.5 pl-3 border-l border-white/10">
                     {item.children.map((child) => {
                       const childActive = activeId === child.id;

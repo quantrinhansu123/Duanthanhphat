@@ -22,6 +22,7 @@ import { ReportFilterProvider } from "@/contexts/ReportFilterContext";
 import UserMenu from "@/components/UserMenu";
 import { prefetchTabModule } from "@/lib/tabModules";
 import { canReceiveOilAlert } from "@/lib/viewerAccess";
+import RailWeldingPlant from "@/components/RailWeldingPlant";
 
 function TabLoading() {
   return (
@@ -44,6 +45,7 @@ const TrainingHistoryLookup = dynamic(
   () => import("@/components/TrainingHistoryLookup"), { loading: TabLoading, ssr: false });
 const MachineList = dynamic(() => import("@/components/MachineList"), { loading: TabLoading, ssr: false });
 const WarehouseManagement = dynamic(() => import("@/components/WarehouseManagement"), { loading: TabLoading, ssr: false });
+const NewRailYard = dynamic(() => import("@/components/NewRailYard"), { loading: TabLoading, ssr: false });
 const WeldingTrayList = dynamic(() => import("@/components/WeldingTrayList"), { loading: TabLoading, ssr: false });
 const MaintenanceCalendar = dynamic(() => import("@/components/MaintenanceCalendar"), { loading: TabLoading, ssr: false });
 const ErrorLibrary = dynamic(() => import("@/components/ErrorLibrary"), { loading: TabLoading, ssr: false });
@@ -106,6 +108,7 @@ const viewRenderers: Record<string, () => React.ReactNode> = {
   "tra-cuu-dao-tao": () => <TrainingHistoryLookup />,
   "danh-sach-may": () => <MachineList />,
   "quan-ly-kho": () => <WarehouseManagement />,
+  "quan-ly-bai-ray-moi": () => <NewRailYard />,
   "quan-ly-khay-han": () => <WeldingTrayList />,
   "lich-bao-tri": () => <MaintenanceCalendar />,
   "thu-vien-loi": () => <ErrorLibrary mode="machine" />,
@@ -250,7 +253,9 @@ export default function AppShell({ tab }: AppShellProps) {
     ? null
     : atHome
       ? <HomeDashboard onNavigate={go} canView={(id) => can(id, "view") || isUnderDevelopmentTab(id)} />
-      : viewRenderers[current]?.() ?? null;
+      : current === "nha-may-han-ray"
+        ? <RailWeldingPlant canView={(id) => can(id, "view")} onNavigate={go} />
+        : viewRenderers[current]?.() ?? null;
 
   // Không có quyền xem tab hiện tại → chuyển sang chức năng đầu tiên được phép.
   // Tab «đang phát triển» giữ lại để hiện thông báo, không đẩy sang tab khác.
@@ -477,7 +482,7 @@ export default function AppShell({ tab }: AppShellProps) {
               Bạn không có quyền xem chức năng này.
             </div>
           ) : content ? (
-            atHome || canEdit || current === "lwr-cong-thuc-tb10015" ? (
+            atHome || canEdit || current === "lwr-cong-thuc-tb10015" || current === "nha-may-han-ray" ? (
               <DeleteGuard active={!atHome && !canDelete}>{content}</DeleteGuard>
             ) : (
               <>
@@ -485,8 +490,8 @@ export default function AppShell({ tab }: AppShellProps) {
                   Bạn chỉ có quyền xem chức năng này.
                 </div>
                 {/* fieldset disabled khóa mọi ô nhập và nút bấm bên trong */}
-                {current === "lwr-track-map"
-                  /* Track map tự khóa ô nhập/xóa theo quyền (readOnly) nhưng vẫn cho bấm ray để xem chi tiết */
+                {current === "lwr-track-map" || current === "quan-ly-kho" || current === "quan-ly-bai-ray-moi"
+                  /* Sơ đồ ray và trang kho tự kiểm tra quyền chỉnh sửa, đồng thời cho phép mở chi tiết. */
                   ? <DeleteGuard active={!canDelete}>{content}</DeleteGuard>
                   : <fieldset disabled className="min-w-0 border-0 p-0 m-0"><DeleteGuard active={!canDelete}>{content}</DeleteGuard></fieldset>}
               </>

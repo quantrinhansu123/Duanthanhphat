@@ -130,6 +130,26 @@ export const navigation: NavItem[] = [
     ],
   },
   {
+    id: "nha-may",
+    code: "16",
+    label: "Quản lý nhà máy hàn ray",
+    labelEn: "Rail Welding Plant Management",
+    children: [
+      {
+        id: "nha-may-han-ray",
+        label: "Nhà máy hàn ray",
+        labelEn: "Rail Welding Plant",
+        description: "Truy cập nhật ký hàn, nghiệm thu và quản lý thiết bị",
+        descriptionEn: "Access welding logs, acceptance reports, and equipment management",
+      },
+      {
+        id: "quan-ly-bai-ray-moi",
+        label: "Quản lý bãi ray mới",
+        labelEn: "New Rail Yard Management",
+      },
+    ],
+  },
+  {
     id: "lwr-han-ray",
     code: "14",
     label: "Quản lý hàn ray LWR",

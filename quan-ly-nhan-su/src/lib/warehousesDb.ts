@@ -12,6 +12,8 @@ export async function saveWarehouse(warehouse: {
   id?: string;
   name: string;
   address: string;
+  railCount?: number | null;
+  newRailYard?: Warehouse["newRailYard"];
   managerName?: string;
   managerPhone?: string;
   guardName?: string;

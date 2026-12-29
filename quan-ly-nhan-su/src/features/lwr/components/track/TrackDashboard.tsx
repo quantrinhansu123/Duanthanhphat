@@ -11,6 +11,7 @@ import {
   addInstalledRange,
   removeInstalledRange,
   generateRailRows,
+  displayRailCode,
   formatChainage,
   getPlacementSpan,
   countReleasedLwrSegments,
@@ -131,6 +132,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
   const { can } = useAccess();
   /** Tài khoản chỉ có quyền xem: vẫn mở được form chi tiết nhưng khóa mọi thao tác sửa. */
   const readOnly = !can("lwr-track-map", "edit");
+  const canDeleteLongRail = can("lwr-track-map", "delete");
   const projectId = project?.id;
   const storageKey = projectId ? `${TRACK_LAYOUT_STORAGE_KEY}:${projectId}` : TRACK_LAYOUT_STORAGE_KEY;
   const [selectedId, setSelectedId] = useState(initialCellId);
@@ -454,6 +456,23 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
     setError(null);
     void enqueueLayoutSave(next, savedAt).then((result) => noteLayoutSave(result, savedAt));
     return true;
+  }
+
+  async function removeLongRail(id: string) {
+    if (readOnly || !canDeleteLongRail || !ready) return;
+    const current = layoutLive.current;
+    const rail = current.longRails.find((item) => item.id === id);
+    if (!rail || !window.confirm(`Xóa đoạn ray ${displayRailCode(rail.code)} khỏi sơ đồ?`)) return;
+    if (!commit({ ...current, longRails: current.longRails.filter((item) => item.id !== id) })) return;
+
+    setSelectedLongRailId(null);
+    setLongRailPanelOpen(false);
+    try {
+      const result = await deleteLongRailRemote(id);
+      if (!result.ok) setError(result.error ?? "Không xóa được đoạn LWR trên Supabase.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Không xóa được đoạn LWR trên Supabase.");
+    }
   }
 
   const sideWasOpen = useRef(false);
@@ -1237,6 +1256,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
                 longRail={selectedLongRail}
                 layout={layout}
                 onClose={() => setLongRailPanelOpen(false)}
+                onDelete={!readOnly && canDeleteLongRail && ready ? () => void removeLongRail(selectedLongRail.id) : undefined}
                 onSaveParams={saveLongRailParams}
               />
             ) : null}

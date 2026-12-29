@@ -24,14 +24,25 @@ async function save(request: Request, editing: boolean) {
     const managerPhone = typeof raw.managerPhone === "string" ? raw.managerPhone.trim().slice(0, 40) : "";
     const guardName = typeof raw.guardName === "string" ? raw.guardName.trim().slice(0, 200) : "";
     const guardPhone = typeof raw.guardPhone === "string" ? raw.guardPhone.trim().slice(0, 40) : "";
+    if (raw.railCount != null && (!Number.isSafeInteger(raw.railCount) || raw.railCount < 0)) {
+      return NextResponse.json({ error: "Số thanh ray phải là số nguyên không âm." }, { status: 400 });
+    }
     if (!name || !address || name.length > 200 || address.length > 500) return NextResponse.json({ error: "Nhập tên kho (tối đa 200 ký tự) và địa chỉ/vị trí kho (tối đa 500 ký tự)." }, { status: 400 });
     const warehouses = await readPrivateJson<Warehouse[]>(file) ?? [];
-    if (editing && !warehouses.some((w) => w.id === raw.id)) return NextResponse.json({ error: "Kho không còn tồn tại." }, { status: 404 });
+    const existing = editing ? warehouses.find((w) => w.id === raw.id) : undefined;
+    if (editing && !existing) return NextResponse.json({ error: "Kho không còn tồn tại." }, { status: 404 });
+    const yard = raw.newRailYard;
+    if (yard !== undefined && (!yard || !Number.isInteger(yard.baseCount) || yard.baseCount < 1 || yard.baseCount > 500
+      || !Number.isInteger(yard.tiers) || yard.tiers < 1 || yard.tiers > Math.min(11, yard.baseCount))) {
+      return NextResponse.json({ error: "Nhập cấu hình lớp đáy và số tầng hợp lệ (tối đa 11 tầng)." }, { status: 400 });
+    }
     if (warehouses.some((w) => (!editing || w.id !== raw.id) && w.name.toLocaleLowerCase("vi") === name.toLocaleLowerCase("vi"))) return NextResponse.json({ error: "Tên kho đã tồn tại." }, { status: 409 });
     const warehouse: Warehouse = {
       id: editing ? raw.id as string : crypto.randomUUID(),
       name,
       address,
+      railCount: raw.railCount === undefined ? existing?.railCount : raw.railCount ?? undefined,
+      newRailYard: yard === undefined ? existing?.newRailYard : { baseCount: yard.baseCount, tiers: yard.tiers },
       managerName,
       managerPhone,
       guardName,

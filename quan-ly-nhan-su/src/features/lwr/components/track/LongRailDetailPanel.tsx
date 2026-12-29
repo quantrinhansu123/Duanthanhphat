@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { displayRailCode, formatChainage, getPlacementSpan, railDisplayLabel, type LongRail, type TrackLayout } from "@lwr/lib/track-editor";
 import type { StressInput } from "@lwr/lib/stress-release";
 import { StressReleaseCalculator, type StressSaveResult } from "./StressReleaseCalculator";
@@ -11,6 +11,7 @@ export function LongRailDetailPanel({
   longRail,
   layout,
   onClose,
+  onDelete,
   onSaveParams,
   onMethodChange,
   onPassChange,
@@ -19,6 +20,7 @@ export function LongRailDetailPanel({
   longRail: LongRail;
   layout: TrackLayout;
   onClose: () => void;
+  onDelete?: () => void;
   onSaveParams: (params: StressInput) => StressSaveResult | boolean | void;
   onMethodChange?: (method: StressInput["method"]) => void;
   onPassChange?: (passed: boolean) => void;
@@ -74,6 +76,16 @@ export function LongRailDetailPanel({
             </dd>
           </div>
         </dl>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="inline-flex items-center gap-2 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-rose-600"
+          >
+            <Trash2 className="size-4" aria-hidden />
+            Xóa đoạn ray
+          </button>
+        )}
         <StressReleaseCalculator
           key={longRail.id}
           compact

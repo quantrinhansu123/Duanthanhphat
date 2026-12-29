@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { Package } from "@/components/icons";
 import { loadEquipmentLocations, saveWarehouse, deleteWarehouse } from "@/lib/warehousesDb";
 import type { EquipmentLocation, LocationBundle } from "@/lib/warehouses";
 
@@ -12,7 +14,35 @@ function qtyInWarehouse(m: EquipmentLocation, warehouseId: string) {
 import ProjectEquipmentTable from "@/components/ProjectEquipmentTable";
 import { useAccess } from "@/lib/useAccess";
 
-const empty = { id: "", name: "", address: "", managerName: "", managerPhone: "", guardName: "", guardPhone: "" };
+const empty = { id: "", name: "", address: "", railCount: "", managerName: "", managerPhone: "", guardName: "", guardPhone: "" };
+
+function RailStack({ count }: { count?: number }) {
+  const layers = Math.min(count ?? 0, 4);
+  return (
+    <span className="flex items-center gap-2">
+      {layers > 0 && (
+        <span aria-hidden className="relative inline-block h-10 w-12 shrink-0">
+          {Array.from({ length: layers }, (_, index) => (
+            <Image
+              key={index}
+              src="/symbols/rail-stock-profile.png"
+              alt=""
+              width={22}
+              height={25}
+              className="absolute"
+              style={{
+                left: index * 6,
+                bottom: index * 4,
+                clipPath: "polygon(46% 2%, 54% 2%, 63% 2.5%, 68% 3.5%, 71% 5%, 73% 9%, 74% 22%, 73% 23.5%, 60% 27.5%, 58% 29.5%, 56% 37%, 55.5% 45%, 55.5% 66%, 56% 74%, 58% 81%, 60% 83.5%, 81% 89.8%, 96% 91.2%, 98% 93%, 98% 97%, 97% 98%, 3% 98%, 2% 97%, 2% 93%, 4% 91.2%, 19% 89.8%, 40% 83.5%, 42% 81%, 44% 74%, 44.5% 66%, 44.5% 45%, 44% 37%, 42% 29.5%, 40% 27.5%, 27% 23.5%, 26% 22%, 27% 9%, 29% 5%, 32% 3.5%, 37% 2.5%)",
+              }}
+            />
+          ))}
+        </span>
+      )}
+      <span>{count === undefined ? "Chưa nhập số thanh ray" : `${count.toLocaleString("vi-VN")} thanh ray`}</span>
+    </span>
+  );
+}
 
 function contactLine(name?: string, phone?: string) {
   const n = (name ?? "").trim();
@@ -40,7 +70,7 @@ export default function WarehouseManagement() {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setStatus("");
     try {
-      await saveWarehouse({ ...form, id: form.id || undefined });
+      await saveWarehouse({ ...form, id: form.id || undefined, railCount: form.railCount === "" ? null : Number(form.railCount) });
       setBundle(await loadEquipmentLocations()); setForm(empty); setStatus("Đã lưu kho.");
     } catch (e) { setStatus(e instanceof Error ? e.message : "Không lưu được kho."); }
     finally { setBusy(false); }
@@ -60,6 +90,7 @@ export default function WarehouseManagement() {
       <h2 className="font-bold sm:col-span-2">{form.id ? "Sửa kho" : "Thêm kho"}</h2>
       <label className="text-sm font-semibold">Tên kho<input required maxLength={200} disabled={busy} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ví dụ: Kho 1 Hà Nội" className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
       <label className="text-sm font-semibold">Địa chỉ / vị trí kho<input required maxLength={500} disabled={busy} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Địa chỉ cụ thể của kho" className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
+      <label className="text-sm font-semibold">Số thanh ray<input type="number" min={0} max={Number.MAX_SAFE_INTEGER} step={1} disabled={busy} value={form.railCount} onChange={(e) => setForm({ ...form, railCount: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
       <label className="text-sm font-semibold">Người quản lý<input maxLength={200} disabled={busy} value={form.managerName} onChange={(e) => setForm({ ...form, managerName: e.target.value })} placeholder="Họ tên người quản lý kho" className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
       <label className="text-sm font-semibold">SĐT người quản lý<input type="tel" maxLength={40} disabled={busy} value={form.managerPhone} onChange={(e) => setForm({ ...form, managerPhone: e.target.value })} placeholder="Số điện thoại" className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
       <label className="text-sm font-semibold">Người bảo vệ<input maxLength={200} disabled={busy} value={form.guardName} onChange={(e) => setForm({ ...form, guardName: e.target.value })} placeholder="Họ tên người bảo vệ kho" className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-normal" /></label>
@@ -88,28 +119,47 @@ export default function WarehouseManagement() {
           </section>}
         </div>
       )}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[980px] text-left text-sm">
-        <thead className="bg-slate-50"><tr>{["Tên kho", "Địa chỉ / vị trí", "Người quản lý", "Người bảo vệ", "Số bộ trong kho", "Thao tác"].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
-        <tbody>{bundle.warehouses.map((w) => <tr key={w.id} className="border-t border-slate-200">
-          <td className="p-3 font-semibold">{w.name}</td>
-          <td className="p-3">{w.address}</td>
-          <td className="p-3">{contactLine(w.managerName, w.managerPhone)}</td>
-          <td className="p-3">{contactLine(w.guardName, w.guardPhone)}</td>
-          <td className="p-3">{bundle.locations.reduce((sum, m) => sum + qtyInWarehouse(m, w.id), 0)}</td>
-          <td className="p-3"><div className="flex flex-wrap gap-3">
-          <button type="button" disabled={busy} onClick={() => setExpanded(expanded === w.id ? "" : w.id)} className="text-[#0047AB]">Xem thiết bị</button>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {bundle.warehouses.map((w) => <article key={w.id} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-sm">
+          <button
+            type="button"
+            disabled={busy}
+            aria-expanded={expanded === w.id}
+            onClick={() => setExpanded(expanded === w.id ? "" : w.id)}
+            className={`flex w-full items-start gap-3 p-4 text-left hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-600 disabled:opacity-50 ${expanded === w.id ? "bg-blue-50" : ""}`}
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+              <Package size={26} aria-hidden />
+            </span>
+            <span className="min-w-0 space-y-1">
+              <span className="block break-words font-bold text-slate-900">{w.name}</span>
+              <span className="block break-words text-slate-600">{w.address}</span>
+              <RailStack count={w.railCount} />
+              <span className="block font-semibold text-blue-700">
+                {bundle.locations.reduce((sum, m) => sum + qtyInWarehouse(m, w.id), 0)} bộ · {expanded === w.id ? "Ẩn thiết bị" : "Xem thiết bị"}
+              </span>
+            </span>
+          </button>
+          <div className="mt-auto space-y-2 border-t border-slate-100 p-4">
+            <p className="break-words text-slate-600">Người quản lý <span className="font-medium text-slate-800">{contactLine(w.managerName, w.managerPhone)}</span></p>
+            <p className="break-words text-slate-600">Người bảo vệ <span className="font-medium text-slate-800">{contactLine(w.guardName, w.guardPhone)}</span></p>
+            <div className="flex flex-wrap gap-3">
           {can("quan-ly-kho", "edit") && <button type="button" disabled={busy} onClick={() => setForm({
             id: w.id,
             name: w.name,
             address: w.address,
+            railCount: w.railCount?.toString() ?? "",
             managerName: w.managerName ?? "",
             managerPhone: w.managerPhone ?? "",
             guardName: w.guardName ?? "",
             guardPhone: w.guardPhone ?? "",
           })} className="text-[#0047AB]">Sửa</button>}
           {can("quan-ly-kho", "delete") && (removing === w.id ? <><button type="button" disabled={busy} onClick={() => void remove(w.id)} className="text-rose-700">Xác nhận xóa</button><button type="button" disabled={busy} onClick={() => setRemoving("")}>Hủy</button></> : <button type="button" disabled={busy} onClick={() => setRemoving(w.id)} className="text-rose-700">Xóa</button>)}
-        </div></td></tr>)}{!bundle.warehouses.length && <tr><td colSpan={6} className="p-6 text-center text-slate-500">Chưa có kho. Thêm tên và địa chỉ kho ở trên.</td></tr>}</tbody>
-      </table></div>
+            </div>
+          </div>
+        </article>)}
+        {!bundle.warehouses.length && <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Chưa có kho.</p>}
+      </div>
       {bundle.warehouses.filter((w) => w.id === expanded).map((w) => <section key={w.id} className="rounded-xl border border-slate-200 bg-white p-4"><h2 className="mb-3 font-bold">Thiết bị tại {w.name} · {w.address}</h2><ProjectEquipmentTable rows={bundle.locations.filter((m) => qtyInWarehouse(m, w.id) > 0).map((m) => ({ ...m, quantity: qtyInWarehouse(m, w.id) }))} /></section>)}
     </>}
   </div>;
