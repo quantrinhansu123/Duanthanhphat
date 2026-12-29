@@ -318,7 +318,10 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             savedAtRef.current = savedAt;
             localLayout = {
               ...chosen.layout,
-              longRails: preferNewerLongRails(localLayout.longRails, chosen.layout.longRails),
+              longRails: preferNewerLongRails(
+                localLayout.longRails.filter((rail) => chosen.layout.longRails.some((saved) => saved.id === rail.id)),
+                chosen.layout.longRails,
+              ),
             };
             setLayout(localLayout);
             rememberLocal(localLayout, savedAt);
@@ -351,7 +354,13 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
         else if (remote.source === "supabase") {
           setLongRailSyncNote(null);
           setLayout((current) => {
-            const next = { ...current, longRails: preferNewerLongRails(current.longRails, remote.rails) };
+            if (editVersion.current !== seenEdits) return current;
+            const snapshotTime = savedAtRef.current ? Date.parse(savedAtRef.current) : Number.NaN;
+            const knownIds = new Set(current.longRails.map((rail) => rail.id));
+            const rails = remote.rails.filter((rail) =>
+              knownIds.has(rail.id) || !Number.isFinite(snapshotTime) || Date.parse(rail.updatedAt) > snapshotTime,
+            );
+            const next = { ...current, longRails: preferNewerLongRails(current.longRails, rails) };
             rememberLocal(next);
             return next;
           });
@@ -376,7 +385,10 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
         setLayout((current) => {
           const next = {
             ...schematic,
-            longRails: preferNewerLongRails(current.longRails, schematic.longRails),
+            longRails: preferNewerLongRails(
+              current.longRails.filter((rail) => schematic.longRails.some((saved) => saved.id === rail.id)),
+              schematic.longRails,
+            ),
           };
           rememberLocal(next, savedAt);
           return next;
@@ -385,7 +397,11 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
       void loadLongRails([], projectId).then((remote) => {
         if (!active || remote.source !== "supabase") return;
         setLayout((current) => {
-          const rails = preferNewerLongRails(current.longRails, remote.rails);
+          const snapshotTime = savedAtRef.current ? Date.parse(savedAtRef.current) : Number.NaN;
+          const knownIds = new Set(current.longRails.map((rail) => rail.id));
+          const rails = preferNewerLongRails(current.longRails, remote.rails.filter((rail) =>
+            knownIds.has(rail.id) || !Number.isFinite(snapshotTime) || Date.parse(rail.updatedAt) > snapshotTime,
+          ));
           const same =
             rails.length === current.longRails.length
             && rails.every((item, index) => item === current.longRails[index]);
@@ -1139,6 +1155,7 @@ function ProjectTrackDashboard({ initialCellId = DEFAULT_CELL_ID, project, proje
             appendError={error}
             rows={layout.rows}
             longRails={layout.longRails}
+            hiddenLongRailIds={layout.hiddenLongRailIds}
             selectedLongRailId={selectedLongRailId}
             onSelectLongRail={selectLongRail}
             onOpenLongRail={openLongRail}

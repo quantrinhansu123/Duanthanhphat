@@ -47,6 +47,7 @@ export interface InstalledRange {
 }
 
 export interface TrackLayout {
+  hiddenLongRailIds?: string[];
   jointWeldLinks?: Record<string, string[]>;
   /** Đoạn đã lắp ray theo tuyến (khóa = tên tuyến, VD "TUYẾN THƯỢNG"). */
   installed?: Record<string, InstalledRange[]>;
@@ -1206,9 +1207,12 @@ export function validateTrackLayout(value: unknown): TrackLayout | null {
   if (links !== undefined && (!isRecord(links) || Object.values(links).some(ids => !Array.isArray(ids) || ids.some(id => typeof id !== "string")))) return null;
   const installed = parseInstalled(value.installed);
   if (installed === null) return null;
+  const hiddenLongRailIds = value.hiddenLongRailIds;
+  if (hiddenLongRailIds !== undefined && (!Array.isArray(hiddenLongRailIds) || hiddenLongRailIds.some(id => typeof id !== "string"))) return null;
   return {
     version: 1, rows, placements, longRails,
     jointWeldLinks: links as Record<string, string[]> | undefined,
+    ...(hiddenLongRailIds ? { hiddenLongRailIds } : {}),
     ...(installed ? { installed } : {}),
   };
 }

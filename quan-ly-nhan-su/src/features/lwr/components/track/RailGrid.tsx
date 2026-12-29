@@ -104,6 +104,7 @@ interface RailGridProps {
   structures?: StructureLayer;
   rows?: RailRow[];
   longRails?: LongRail[];
+  hiddenLongRailIds?: string[];
   onSelectLongRail?: (id: string | null) => void;
   /** Bấm nhãn đoạn LWR (tuyến hạ): chọn đoạn và mở panel chi tiết của đoạn. */
   onOpenLongRail?: (id: string) => void;
@@ -143,6 +144,7 @@ export const RailGrid = memo(function RailGrid({
   structures,
   rows = RAIL_ROWS,
   longRails = [],
+  hiddenLongRailIds,
   onSelectLongRail,
   onOpenLongRail,
   selectedId,
@@ -442,6 +444,7 @@ export const RailGrid = memo(function RailGrid({
               );
             })}
             {(showUnplaced || row.line === "TUYẾN HẠ") && rowLongRails.map(({ rail, span }) => {
+              if (hiddenLongRailIds?.includes(rail.id)) return null;
               const box = trackSpanStyle(span.startMetres, span.endMetres, extent.startMetres);
               const tone = longRailTone(rail, isLongRailReleased(rows, rail));
               const code = displayRailCode(rail.code);
@@ -464,6 +467,7 @@ export const RailGrid = memo(function RailGrid({
               const from = parseChainage(cell.from) ?? 0, to = parseChainage(cell.to) ?? 0;
               const box = trackSpanStyle(from, to, extent.startMetres);
               const cover = coveringLongRail(rowLongRails, from, to, selectedLongRailId);
+              if (cover && hiddenLongRailIds?.includes(cover.rail.id)) return null;
               if (showUnplaced && cover) return null;
               if (!showUnplaced && !cell.released && !cell.placed) {
                 return <button
